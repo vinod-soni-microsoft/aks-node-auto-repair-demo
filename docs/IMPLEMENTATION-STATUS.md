@@ -13,17 +13,32 @@ Legend: [x] done, [~] in progress, [ ] pending, [!] blocked / needs approval
 - [x] 7. Sample Kubernetes workloads
 - [x] 8. Simulation and live monitoring code (live paths unit-tested with fakes only)
 - [x] 9. Controlled failure injection code (untested against a real cluster)
-- [~] 10. Automated tests: backend 123, sample-app 7, loadgen 10, frontend 23, k8s validate 286, integration+security 108 (+1 xfail) pass; Playwright 33/38 pass, 5 events-view tests fail on an event-count expectation (8 vs 9) - to fix
+- [x] 10. Automated tests: backend 123, sample-app 7, loadgen 11, frontend 23, k8s validate 286, integration+security 108 (+1 xfail), Playwright 38/38
 - [x] 11. Infrastructure validation and cost estimation (SKU changed to Standard_D2s_v7: D2s_v5 not offered in eastus2 for this subscription)
-- [!] 12. Approval for Azure resource creation (REQUIRED from user) - NOT GIVEN YET
-- [ ] 13. Deploy to subscription / resource group
-- [ ] 14. Build and publish container images
-- [ ] 15. Deploy applications to AKS
-- [ ] 16. Verify cluster and application health
-- [ ] 17. Functional and end-to-end tests against the live cluster
-- [!] 18. Approval for live disruptive experiment (REQUIRED from user)
-- [ ] 19. Capture actual telemetry and results
+- [x] 12. Approval for Azure resource creation - GIVEN 2026-12-15
+- [x] 13. Deployed to subscription / resource group (see "Deployment log" below)
+- [x] 14. Images built and published to ACR (backend, dashboard-web, demo-app, loadgen v1/v2)
+- [x] 15. Applications deployed to AKS
+- [x] 16. Cluster and application health verified (scripts/validate-deployment.ps1 passes)
+- [~] 17. Live functional checks: live overview, traffic, report export, KQL against live tables done; live experiments pending approval
+- [!] 18. Approval for live disruptive experiment (REQUIRED from user) - NOT GIVEN YET
+- [ ] 19. Capture actual telemetry and results of a failure experiment (baseline live report captured in reports/)
 - [~] 20. Documentation and customer guides written; live results/screenshots pending
+
+## Deployment log and issues fixed during deployment (2026-12-15)
+
+| Issue | Root cause | Fix |
+|---|---|---|
+| AKS creation hung ~35 min | Subscription lacked feature `Microsoft.Network/AllowBringYourOwnPublicIpAddress` (public IP create failed repeatedly in MC_ group activity log) | Registered the feature + refreshed `Microsoft.Network` provider; creation then proceeded |
+| Deployment failed in alerts module | `autoMitigate: true` is not allowed together with `muteActionsDuration` | Set `autoMitigate: false` in `infra/modules/alerts.bicep`; re-ran deployment (idempotent) |
+| `az aks get-credentials --admin` context name | context is `<cluster>-admin` | script renames it to `<cluster>` |
+| Retry helper broke `build-images.ps1` | loop variable `$i` shadowed caller variable | renamed in `scripts/lib/common.ps1` |
+| Tools pods on all nodes | every node would be an invalid experiment target | tools pinned to one labelled node (`aks-demo/role=tools`) |
+| No `loadgen_window` log lines | alerts/KQL depended on them; loadgen never emitted them | added `window_logger` (+ test), image `loadgen:v2` |
+| KubeEvents had only Warning events | Container Insights agent config applied after agent start | restarted `ama-logs-rs` |
+| KQL collector failed | `az.cmd` truncates arguments at newlines; files hold several queries | collector splits queries and joins lines |
+
+Live cluster: 3 x Standard_D2s_v7 Ready in zones 1/2/3, Kubernetes v1.36.6.
 
 ## Pre-flight findings (2026-12-15, read-only)
 
