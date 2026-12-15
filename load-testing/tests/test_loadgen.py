@@ -96,6 +96,21 @@ async def test_generator_counts_real_requests():
     assert sum(b["total"] for b in t["series"]) == t["total"]
 
 
+async def test_window_logger_emits_json_lines_for_log_analytics(capsys):
+    app, _ = make_target()
+    async with TestServer(app) as srv:
+        gen = loadgen.LoadGenerator({"a": f"http://127.0.0.1:{srv.port}/"}, rps=40, timeout_seconds=2)
+        await gen.start()
+        task = asyncio.create_task(loadgen.window_logger(gen, 1))
+        await asyncio.sleep(2.3)
+        task.cancel()
+        await gen.stop()
+    import json
+    lines = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if ln.startswith("{")]
+    assert lines and all(ln["msg"] == "loadgen_window" and ln["target"] == "a" for ln in lines)
+    assert any(ln["total"] > 0 and ln["failed"] == 0 for ln in lines)
+
+
 async def test_hostname_targets_resolve_concurrently():
     # Regression: DNS caching disabled via ttl_dns_cache=0 raised KeyError under concurrency (aiohttp 3.8).
     app, _ = make_target()

@@ -240,7 +240,7 @@ resource logAlerts 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = [for al
     evaluationFrequency: alert.frequency
     windowSize: alert.window
     skipQueryValidation: true
-    autoMitigate: true
+    autoMitigate: false // required to be false when muteActionsDuration is set
     muteActionsDuration: 'PT15M'
     criteria: {
       allOf: [

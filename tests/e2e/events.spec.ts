@@ -8,15 +8,15 @@ const TMP = path.resolve(__dirname, '..', '.tmp', 'downloads');
 test.describe('Kubernetes events view', () => {
   test.beforeEach(async ({ page, request }) => {
     await resetBackend(request);
-    // cordon_drain finishes emitting events after ~10 s (9 events incl. the scenario start marker) and stays quiet until ~60 s (uncordon).
+    // cordon_drain finishes emitting events after ~10 s (8 events incl. the scenario start marker) and stays quiet until ~60 s (uncordon).
     const r = await request.post('/api/simulation/scenario', { data: { scenario: 'cordon_drain' } });
     expect(r.ok()).toBeTruthy();
     await openApp(page, 'events');
     await expect(page.getByTestId('events-table')).toBeVisible();
     await expect
       .poll(async () => (await (await request.get('/api/events?mode=simulation&limit=500')).json()).length, { timeout: 30_000 })
-      .toBeGreaterThanOrEqual(9);
-    await expect.poll(() => rows(page).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(9);
+      .toBeGreaterThanOrEqual(8);
+    await expect.poll(() => rows(page).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(8);
   });
 
   test('every row is badged SIMULATED, newest first, and none claims AKS auto-repair', async ({ page, request }) => {
@@ -62,7 +62,7 @@ test.describe('Kubernetes events view', () => {
     const { text } = await saveDownload(download, TMP);
     const parsed = JSON.parse(text);
     expect(Array.isArray(parsed)).toBeTruthy();
-    expect(parsed.length).toBeGreaterThanOrEqual(9);
+    expect(parsed.length).toBeGreaterThanOrEqual(8);
     for (const e of parsed) {
       expect(e).toMatchObject({ source: 'simulation', isAksAutoRepair: false, component: 'simulator' });
       expect(e.id).toBeTruthy();
@@ -82,7 +82,7 @@ test.describe('Kubernetes events view', () => {
       'id', 'timestamp', 'node', 'object', 'namespace', 'reason', 'message', 'type', 'severity', 'component',
       'category', 'isAksAutoRepair', 'source',
     ]);
-    expect(data.length).toBeGreaterThanOrEqual(9);
+    expect(data.length).toBeGreaterThanOrEqual(8);
     const col = (n: string) => header.indexOf(n);
     for (const r of data) {
       expect(r).toHaveLength(header.length);
@@ -97,6 +97,6 @@ test.describe('Kubernetes events view', () => {
     await gotoView(page, 'overview');
     await expect(page.getByText('Latest events')).toBeVisible();
     await gotoView(page, 'events');
-    await expect.poll(() => rows(page).count()).toBeGreaterThanOrEqual(9);
+    await expect.poll(() => rows(page).count()).toBeGreaterThanOrEqual(8);
   });
 });

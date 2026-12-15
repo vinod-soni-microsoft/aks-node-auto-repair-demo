@@ -37,6 +37,8 @@ spec:
         app.kubernetes.io/component: tools
     spec:
       serviceAccountName: dashboard-web
+      nodeSelector:
+        aks-demo/role: tools
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 15
       securityContext:

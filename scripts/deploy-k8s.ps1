@@ -21,6 +21,14 @@ function Invoke-Apply([string]$Path) {
 }
 
 try {
+    Write-Step 'Dedicating one node to the dashboard tools (label aks-demo/role=tools)'
+    $labeled = @(& kubectl get nodes -l aks-demo/role=tools -o name)
+    if ($labeled.Count -eq 0) {
+        $first = (& kubectl get nodes -o name | Sort-Object | Select-Object -First 1)
+        & kubectl label $first aks-demo/role=tools --overwrite | Out-Null
+        Write-Ok "Tools node: $first (the other nodes remain valid experiment targets)"
+    } else { Write-Ok "Tools node already labelled: $($labeled -join ', ')" }
+
     Write-Step 'Applying namespaces, RBAC and tools'
     Invoke-WithRetry -Description 'apply base' -Action { Invoke-Apply $k8s }
 

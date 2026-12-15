@@ -79,10 +79,10 @@ function Invoke-Az {
 function Invoke-WithRetry {
     param([scriptblock]$Action, [int]$MaxAttempts = 4, [int]$InitialDelaySeconds = 5, [string]$Description = 'operation')
     $delay = $InitialDelaySeconds
-    for ($i = 1; $i -le $MaxAttempts; $i++) {
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         try { return & $Action } catch {
-            if ($i -eq $MaxAttempts) { throw }
-            Write-Warn "$Description failed (attempt $i/$MaxAttempts): $($_.Exception.Message). Retrying in ${delay}s"
+            if ($attempt -eq $MaxAttempts) { throw }
+            Write-Warn "$Description failed (attempt $attempt/$MaxAttempts): $($_.Exception.Message). Retrying in ${delay}s"
             Start-Sleep -Seconds $delay
             $delay = [Math]::Min($delay * 2, 60)
         }

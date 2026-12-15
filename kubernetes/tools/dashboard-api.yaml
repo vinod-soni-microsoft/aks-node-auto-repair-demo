@@ -40,6 +40,8 @@ spec:
         app.kubernetes.io/component: tools
     spec:
       serviceAccountName: dashboard-api
+      nodeSelector:
+        aks-demo/role: tools # tools live on one node so the other nodes stay valid experiment targets
       automountServiceAccountToken: true
       terminationGracePeriodSeconds: 20
       securityContext:

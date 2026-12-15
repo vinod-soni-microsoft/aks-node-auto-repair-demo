@@ -369,23 +369,39 @@ async def console_reporter(gen: LoadGenerator, every: float) -> None:
         print(f"[{rep['generatedAt']}] last {int(every)}s | " + " | ".join(parts), flush=True)
 
 
+async def window_logger(gen: LoadGenerator, every: float) -> None:
+    """Emit one raw JSON line per target every `every` seconds so Container Insights (ContainerLogV2) can feed
+    the availability/latency KQL and alerts. Counts come from the same real counters as /stats."""
+    while True:
+        await asyncio.sleep(every)
+        if not gen.running:
+            continue
+        rep = gen.report(int(every))
+        for name, t in rep["targets"].items():
+            print(json.dumps({"msg": "loadgen_window", "target": name, "windowSeconds": int(every), "total": t["total"],
+                              "success": t["success"], "failed": t["failed"], "avgLatencyMs": t["avgLatencyMs"],
+                              "p95LatencyMs": t["p95LatencyMs"]}), flush=True)
+
+
 async def run(args: argparse.Namespace) -> None:
     gen = LoadGenerator(parse_targets(args.targets), args.rps, args.timeout)
-    runner = web.AppRunner(make_app(gen))
+    runner = web.AppRunner(make_app(gen), access_log=None)
     await runner.setup()
     await web.TCPSite(runner, args.host, args.port).start()
     log.info("loadgen API on http://%s:%s (targets=%s)", args.host, args.port, gen.targets)
     if args.autostart:
         await gen.start()
     reporter = asyncio.create_task(console_reporter(gen, args.report_every)) if args.report_every > 0 else None
+    window_log = asyncio.create_task(window_logger(gen, args.window_log_seconds)) if args.window_log_seconds > 0 else None
     try:
         if args.duration:
             await asyncio.sleep(args.duration)
         else:
             await asyncio.Event().wait()
     finally:
-        if reporter:
-            reporter.cancel()
+        for t in (reporter, window_log):
+            if t:
+                t.cancel()
         await runner.cleanup()
 
 
@@ -404,6 +420,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--duration", type=float, default=0, help="exit after N seconds (0 = run forever)")
     p.add_argument("--report-every", type=float, default=float(env("REPORT_EVERY", "0")),
                    help="print a console summary every N seconds (0 = off)")
+    p.add_argument("--window-log-seconds", dest="window_log_seconds", type=float, default=float(env("WINDOW_LOG_SECONDS", "10")),
+                   help="emit JSON 'loadgen_window' log lines every N seconds for Log Analytics (0 = off; env WINDOW_LOG_SECONDS)")
     return p
 
 

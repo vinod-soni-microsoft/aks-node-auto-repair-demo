@@ -41,6 +41,8 @@ spec:
         app.kubernetes.io/component: tools
     spec:
       serviceAccountName: experiment-runner
+      nodeSelector:
+        aks-demo/role: tools
       automountServiceAccountToken: true
       terminationGracePeriodSeconds: 30
       securityContext:
