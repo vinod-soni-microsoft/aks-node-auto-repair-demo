@@ -1,0 +1,19 @@
+[project]
+name = "aks-autorepair-demo-backend"
+version = "1.0.0"
+description = "dashboard-api and experiment-runner for the AKS node auto-repair demo"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "W"]
+ignore = ["B008", "E501"]

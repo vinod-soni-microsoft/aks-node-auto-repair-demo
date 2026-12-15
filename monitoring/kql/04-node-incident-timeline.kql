@@ -1,0 +1,30 @@
+// =====================================================================================
+// 04 - Combined node incident timeline
+// Purpose : One chronological list per node mixing (a) Ready/NotReady transitions observed in
+//           KubeNodeInventory and (b) node-related Kubernetes events (NodeNotReady, NodeReady,
+//           auto-repair events, Rebooted, Starting, NodeHasSufficient*, ...).
+// Tables  : KubeNodeInventory (Computer, Status, LastTransitionTimeReady), KubeEvents (ObjectKind, Name, Reason, ...)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, nodeFilter (let)
+// Note    : Source column tells where each row comes from, so inventory-derived transitions are never
+//           mixed up with Kubernetes events. Normal-type events need collect_all_kube_events.
+// =====================================================================================
+let lookback = 24h;
+let nodeFilter = '';
+let transitions = KubeNodeInventory
+    | where TimeGenerated > ago(lookback)
+    | where isempty(nodeFilter) or Computer =~ nodeFilter
+    | extend IsReady = Status matches regex @'(^|,)Ready(,|$)'
+    | project TimeGenerated, Computer, IsReady, Status, LastTransitionTimeReady
+    | sort by Computer asc, TimeGenerated asc
+    | extend PrevReady = iff(prev(Computer) == Computer, prev(IsReady), bool(null))
+    | where isnull(PrevReady) == false and PrevReady != IsReady
+    | project Time = coalesce(LastTransitionTimeReady, TimeGenerated), Node = Computer, Source = 'KubeNodeInventory', What = iff(IsReady, 'node became Ready', 'node became NotReady'), Detail = Status;
+let nodeEvents = KubeEvents
+    | where TimeGenerated > ago(lookback)
+    | where ObjectKind =~ 'Node'
+    | where isempty(nodeFilter) or Name =~ nodeFilter
+    | summarize arg_max(TimeGenerated, Message, KubeEventType, SourceComponent) by Node = Name, Reason, FirstSeen
+    | project Time = coalesce(FirstSeen, TimeGenerated), Node, Source = strcat('KubeEvents/', KubeEventType, '/', SourceComponent), What = Reason, Detail = Message;
+union transitions, nodeEvents
+| order by Node asc, Time asc

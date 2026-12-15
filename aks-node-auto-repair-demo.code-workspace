@@ -1,0 +1,29 @@
+{
+  "folders": [
+    { "name": "aks-node-auto-repair-demo", "path": "." }
+  ],
+  "settings": {
+    "files.eol": "\n",
+    "editor.formatOnSave": true,
+    "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
+    "python.testing.pytestEnabled": true,
+    "python.testing.pytestArgs": ["backend/tests"],
+    "terminal.integrated.defaultProfile.windows": "PowerShell",
+    "[bicep]": { "editor.defaultFormatter": "ms-azuretools.vscode-bicep" },
+    "files.exclude": { "**/node_modules": true, "**/__pycache__": true, "**/.venv": true },
+    "search.exclude": { "**/node_modules": true, "**/.venv": true, "**/dist": true }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-azuretools.vscode-bicep",
+      "ms-kubernetes-tools.vscode-kubernetes-tools",
+      "ms-python.python",
+      "ms-python.debugpy",
+      "dbaeumer.vscode-eslint",
+      "bradlc.vscode-tailwindcss",
+      "ms-playwright.playwright",
+      "ms-vscode.powershell",
+      "ms-azuretools.vscode-azure-github-copilot"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+// =====================================================================================
+// 01 - Node health history
+// Purpose : Ready / NotReady node counts over time and the latest state of each node.
+// Tables  : KubeNodeInventory (columns: TimeGenerated, Computer, Status, LastTransitionTimeReady,
+//           KubeletVersion, KubernetesProviderID)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, bin_size (let)
+// Note    : KubeNodeInventory.Status is the comma separated list of node conditions that are true
+//           (e.g. "Ready", "Ready,SchedulingDisabled", "NotReady"). A node is treated as Ready only
+//           when the token "Ready" is present as a whole token.
+// =====================================================================================
+let lookback = 24h;
+let bin_size = 5m;
+KubeNodeInventory
+| where TimeGenerated > ago(lookback)
+| extend IsReady = Status matches regex @'(^|,)Ready(,|$)'
+| summarize ReadyNodes = dcountif(Computer, IsReady), NotReadyNodes = dcountif(Computer, not(IsReady)), TotalNodes = dcount(Computer) by bin(TimeGenerated, bin_size)
+| order by TimeGenerated asc
+| render timechart
+
+// ---- Latest state per node ----
+let lookback = 24h;
+KubeNodeInventory
+| where TimeGenerated > ago(lookback)
+| summarize arg_max(TimeGenerated, Status, LastTransitionTimeReady, KubeletVersion, KubernetesProviderID) by Computer
+| extend IsReady = Status matches regex @'(^|,)Ready(,|$)'
+| project Computer, Status, IsReady, LastTransitionTimeReady, LastSnapshot = TimeGenerated, KubeletVersion, KubernetesProviderID
+| order by Computer asc

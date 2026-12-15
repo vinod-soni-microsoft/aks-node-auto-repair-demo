@@ -1,0 +1,52 @@
+# OPTIONAL: only loadgen (aks-demo-tools) may reach the sample apps. Requires a network policy engine
+# (see tools.yaml header). Kubelet probes are not affected (host traffic is allowed by Cilium / Azure NPM).
+# Egress from the apps is unrestricted.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-loadgen-ingress
+  namespace: aks-demo-a
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: demo-app
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aks-demo-tools
+          podSelector:
+            matchLabels:
+              app: loadgen
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-loadgen-ingress
+  namespace: aks-demo-b
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: demo-app
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aks-demo-tools
+          podSelector:
+            matchLabels:
+              app: loadgen
+      ports:
+        - protocol: TCP
+          port: 8080

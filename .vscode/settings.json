@@ -1,0 +1,8 @@
+{
+  "files.eol": "\n",
+  "editor.formatOnSave": true,
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["backend/tests"],
+  "git.autofetch": false,
+  "typescript.tsdk": "frontend/node_modules/typescript/lib"
+}

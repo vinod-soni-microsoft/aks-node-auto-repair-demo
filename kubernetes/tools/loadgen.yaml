@@ -1,0 +1,118 @@
+# Load generator. Calls the two demo Services and exposes /stats + /control on 8080.
+# No Kubernetes API access at all: the ServiceAccount token is not mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: loadgen
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/name: loadgen
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: aks-demo-tools
+  labels:
+    app: loadgen
+    app.kubernetes.io/name: loadgen
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+        app.kubernetes.io/name: loadgen
+        app.kubernetes.io/part-of: aks-node-auto-repair-demo
+        app.kubernetes.io/component: tools
+    spec:
+      serviceAccountName: loadgen
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Prefer not to share a node with the other tool pods (so one node failure cannot take them all).
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+                    app.kubernetes.io/component: tools
+      containers:
+        - name: loadgen
+          image: __ACR__/loadgen:__TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: TARGETS
+              value: "a=http://demo-app.aks-demo-a.svc.cluster.local/,b=http://demo-app.aks-demo-b.svc.cluster.local/"
+            - name: RPS
+              value: "5"
+            - name: TIMEOUT_SECONDS
+              value: "2"
+            # Deviation from the loadgen default (true): start idle so that the window is not filled with
+            # failures before the scenarios are deployed. Scripts / the dashboard call POST /control/start.
+            - name: AUTOSTART
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loadgen
+  namespace: aks-demo-tools
+  labels:
+    app: loadgen
+    app.kubernetes.io/name: loadgen
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  type: ClusterIP
+  selector:
+    app: loadgen
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

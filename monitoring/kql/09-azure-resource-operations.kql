@@ -1,0 +1,37 @@
+// =====================================================================================
+// 09 - Azure resource operation history
+// Purpose : (1) Azure Activity Log operations on the cluster resource group and the node resource group
+//           (VMSS instance restart / reimage / redeploy, scale, update) - shows WHO did it (Caller) so that
+//           platform actions can be told apart from your own;
+//           (2) Kubernetes API actions performed by the AKS remediator (user "aks-remediator") from the
+//           kube-audit-admin control-plane log.
+// Tables  : AzureActivity (TimeGenerated, ResourceGroup, Resource, ResourceProviderValue, OperationNameValue,
+//           ActivityStatusValue, CategoryValue, Caller, CallerIpAddress, Level, CorrelationId, Properties_d),
+//           AKSAuditAdmin (RequestReceivedTime, User [dynamic], Verb, ObjectRef [dynamic], RequestUri,
+//           ResponseStatus [dynamic], UserAgent)  -- resource-specific table from the AKS diagnostic setting
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, resourceGroupName, nodeResourceGroupName (let)
+// Note    : AzureActivity is EMPTY unless the subscription Activity Log is exported to this workspace
+//           (optional template infra/subscription-activity-log.bicep, not deployed by default). Without it, use
+//           Azure portal > Monitor > Activity log, or the activity-log alert 'alert-aks-autorepair-node-vm-operation'.
+//           AKSAuditAdmin requires the 'kube-audit-admin' category (enabled by default in infra).
+// =====================================================================================
+let lookback = 24h;
+let resourceGroupName = 'rg-aks-autorepair-demo';
+let nodeResourceGroupName = 'MC_rg-aks-autorepair-demo_aks-autorepair-demo_eastus2';
+AzureActivity
+| where TimeGenerated > ago(lookback)
+| where CategoryValue == 'Administrative'
+| where ResourceGroup in~ (resourceGroupName, nodeResourceGroupName)
+| where OperationNameValue !endswith '/read'
+| where ActivityStatusValue in ('Start', 'Started', 'Succeeded', 'Failed', 'Accepted')
+| project TimeGenerated, ResourceGroup, Resource, Operation = OperationNameValue, Status = ActivityStatusValue, Caller, CallerIpAddress, Level, CorrelationId
+| order by TimeGenerated desc
+
+// ---- Actions of the AKS remediator seen by the Kubernetes API server (kube-audit-admin) ----
+let lookback = 24h;
+AKSAuditAdmin
+| where TimeGenerated > ago(lookback)
+| where tostring(User) has 'aks-remediator'
+| project TimeGenerated, Verb, Resource = tostring(ObjectRef.resource), Name = tostring(ObjectRef.name), RequestUri, Code = tostring(ResponseStatus.code), UserAgent
+| order by TimeGenerated desc

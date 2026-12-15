@@ -1,0 +1,12 @@
+apiVersion: v2
+name: aks-demo
+description: >-
+  OPTIONAL Helm alternative to kubernetes/workloads: the two sample workloads of the AKS node auto-repair demo
+  (scenario A = basic, scenario B = resilient) with per-feature resiliency toggles.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - aks
+  - node-auto-repair
+  - demo

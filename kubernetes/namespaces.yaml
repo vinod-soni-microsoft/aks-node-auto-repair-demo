@@ -1,0 +1,60 @@
+# Namespaces + Pod Security Admission (PSA).
+#   aks-demo-a / aks-demo-b / aks-demo-tools : enforce "restricted" (all our workloads comply).
+#   aks-demo-chaos : "privileged" - the ONLY namespace that may run privileged pods. It is used
+#                    exclusively by the optional, opt-in experimental kubelet-stop fault
+#                    (a short-lived pod that stops/starts kubelet on ONE node). It is empty by default.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aks-demo-a
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aks-demo-b
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aks-demo-chaos
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
+---
+# Guard rail: the privileged namespace can never hold more than a couple of short-lived pods.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: chaos-pod-limit
+  namespace: aks-demo-chaos
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+spec:
+  hard:
+    pods: "3"

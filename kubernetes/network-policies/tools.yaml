@@ -1,0 +1,197 @@
+# OPTIONAL NetworkPolicies for aks-demo-tools (default deny + explicit allows).
+#
+# These are ONLY enforced when the cluster runs a network policy engine. With Azure CNI Overlay you must
+# enable one at cluster creation: `--network-policy cilium` (with `--network-dataplane cilium`) or
+# `--network-policy azure` (Azure Network Policy Manager). Without an engine the objects are accepted but
+# silently NOT enforced. Check what infra/ enabled before relying on them.
+#
+# Notes
+#  * `kubectl port-forward` is not filtered (the connection is made inside the pod's network namespace),
+#    so reaching dashboard-web through port-forward keeps working with default-deny ingress.
+#  * Kubelet probes originate from the node (host) and are allowed by Cilium and Azure NPM.
+#  * Egress to the Kubernetes API server is allowed as TCP 443 to any address because the AKS API server
+#    IP is not stable/known and standard NetworkPolicy cannot select the "kube-apiserver" entity.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# dashboard-web -> dashboard-api
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dashboard-web
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: dashboard-web
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: dashboard-api
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# dashboard-api: ingress from dashboard-web; egress to loadgen, experiment-runner and the Kubernetes API
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dashboard-api
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: dashboard-api
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dashboard-web
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: loadgen
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - podSelector:
+            matchLabels:
+              app: experiment-runner
+      ports:
+        - protocol: TCP
+          port: 8001
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# experiment-runner: ingress from dashboard-api; egress to loadgen (traffic control) and the Kubernetes API
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: experiment-runner
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: experiment-runner
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dashboard-api
+      ports:
+        - protocol: TCP
+          port: 8001
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: loadgen
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# loadgen: ingress from dashboard-api / experiment-runner (stats + control); egress to the demo apps only
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: loadgen
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: loadgen
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dashboard-api
+        - podSelector:
+            matchLabels:
+              app: experiment-runner
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # Service port 80 is translated to pod port 8080 before policy evaluation.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aks-demo-a
+          podSelector:
+            matchLabels:
+              app: demo-app
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aks-demo-b
+          podSelector:
+            matchLabels:
+              app: demo-app
+      ports:
+        - protocol: TCP
+          port: 8080

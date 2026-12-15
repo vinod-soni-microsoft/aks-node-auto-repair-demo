@@ -1,0 +1,161 @@
+# Scenario B - the resilient variant of the same app (see ../../README.md for the rationale).
+# Image placeholders __ACR__ (ACR login server) and __TAG__ are substituted at deploy time.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: aks-demo-b
+  labels:
+    app: demo-app
+    scenario: b
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: sample-app
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  # Never drop below the desired capacity during a rollout; add one extra pod first.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: demo-app
+      scenario: b
+  template:
+    metadata:
+      labels:
+        app: demo-app
+        scenario: b
+        app.kubernetes.io/name: demo-app
+        app.kubernetes.io/part-of: aks-node-auto-repair-demo
+        app.kubernetes.io/component: sample-app
+    spec:
+      automountServiceAccountToken: false
+      # Must be >= preStop sleep (5 s) + app drain (DRAIN_SECONDS=3) + margin.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
+      # Spread replicas across zones (soft) and nodes (hard).
+      #  * zone: ScheduleAnyway - a zone (or its only node) being down must not leave replacement pods
+      #    Pending; the scheduler still prefers the least-loaded zone.
+      #  * hostname: DoNotSchedule with maxSkew 1 - never stack replicas on one node while others are free.
+      #    nodeTaintsPolicy: Honor ignores NotReady/unreachable (tainted) nodes when computing skew, otherwise
+      #    the dead node counts as a domain with 0 pods and would block rescheduling onto the survivors.
+      #  * matchLabelKeys pod-template-hash evaluates spread per ReplicaSet so rollouts are not skewed by old pods.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: demo-app
+              scenario: b
+          matchLabelKeys: ["pod-template-hash"]
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app: demo-app
+              scenario: b
+          matchLabelKeys: ["pod-template-hash"]
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: demo-app
+                    scenario: b
+
+      # Kubernetes injects not-ready/unreachable NoExecute tolerations with tolerationSeconds=300 by default,
+      # i.e. pods on a failed node are only evicted ~5 minutes after the node is tainted. We set 30 s explicitly
+      # so replacements start sooner. This does not speed up detection (the node controller still waits
+      # node-monitor-grace-period, ~40 s, before tainting) and is not related to AKS node auto-repair.
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+
+      containers:
+        - name: demo-app
+          image: __ACR__/demo-app:__TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # Pods cannot read node labels via the downward API; the dashboard resolves the zone from the node.
+            - name: NODE_ZONE
+              value: ""
+            - name: APP_VERSION
+              value: "1.0.0"
+            - name: SCENARIO
+              value: "b"
+            - name: DRAIN_SECONDS
+              value: "3"
+          # Up to 30 s (15 x 2 s) to start before liveness/readiness take over.
+          startupProbe:
+            httpGet:
+              path: /startupz
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 1
+            failureThreshold: 2
+            successThreshold: 1
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 3
+          # Give endpoints/kube-proxy time to drop the pod before SIGTERM reaches the app.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

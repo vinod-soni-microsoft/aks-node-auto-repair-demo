@@ -1,0 +1,20 @@
+# PodDisruptionBudget: limits VOLUNTARY disruptions only (drain/eviction API, node upgrades, autoscaler
+# scale-down). It does NOT protect against involuntary disruptions such as a node crash, kubelet failure,
+# VM shutdown or hardware fault - see ../../README.md.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-app
+  namespace: aks-demo-b
+  labels:
+    app: demo-app
+    scenario: b
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: sample-app
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: demo-app
+      scenario: b

@@ -1,0 +1,74 @@
+# dashboard-api: strictly READ-ONLY. Verbs are limited to get/list/watch. No Secrets, no write verbs, no
+# exec/portforward/proxy subresources. metrics.k8s.io (nodes, pods) is read-only and used only for CPU/memory %.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aks-demo-dashboard-api-readonly
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["nodes", "pods", "events", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aks-demo-dashboard-api-readonly
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: aks-demo-dashboard-api-readonly
+subjects:
+  - kind: ServiceAccount
+    name: dashboard-api
+    namespace: aks-demo-tools
+---
+# Read ONE ConfigMap (the preview remediator-config) in kube-system. `get` with resourceNames only;
+# no list/watch, so no other ConfigMap can be read.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aks-demo-dashboard-api-remediator-config
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["remediator-config"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aks-demo-dashboard-api-remediator-config
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aks-demo-dashboard-api-remediator-config
+subjects:
+  - kind: ServiceAccount
+    name: dashboard-api
+    namespace: aks-demo-tools

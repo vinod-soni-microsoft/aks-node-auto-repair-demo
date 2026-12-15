@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: aks-demo-b
+  labels:
+    app: demo-app
+    scenario: b
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: sample-app
+spec:
+  type: ClusterIP
+  selector:
+    app: demo-app
+    scenario: b
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

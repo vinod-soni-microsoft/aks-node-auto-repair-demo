@@ -1,0 +1,31 @@
+// =====================================================================================
+// 03 - Reboot / reimage / redeploy timeline (one row per repair action)
+// Purpose : Collapses Start/End/Error events into one row per action and node with outcome and duration.
+//           Shows the documented sequence reboot -> reimage -> redeploy (retried up to 3 times).
+// Tables  : KubeEvents (Reason, Name, FirstSeen, TimeGenerated)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, nodeFilter (let)
+// Note    : Step = running number of Start events per node (1 = first action, 2 = next ...); End/Error
+//           events are attached to the most recent Start of the same node. A Start without End/Error is
+//           shown as 'in progress / not observed'. Durations come from Kubernetes event timestamps
+//           (best effort, not an SLA).
+// =====================================================================================
+let lookback = 7d;
+let nodeFilter = '';
+KubeEvents
+| where TimeGenerated > ago(lookback)
+| where Reason matches regex @'^Node(Reboot|Reimage|Redeploy)(Start|End|Error)$'
+| where isempty(nodeFilter) or Name =~ nodeFilter
+| extend Action = case(Reason startswith 'NodeReboot', 'reboot', Reason startswith 'NodeReimage', 'reimage', 'redeploy')
+| extend Phase = case(Reason endswith 'Start', 'start', Reason endswith 'End', 'end', 'error')
+| extend EventTime = coalesce(FirstSeen, TimeGenerated)
+| project Node = Name, Action, Phase, EventTime
+| distinct *
+| sort by Node asc, EventTime asc, Phase desc
+| extend Step = row_cumsum(toint(Phase == 'start'), Node != prev(Node))
+| summarize Started = minif(EventTime, Phase == 'start'), Ended = minif(EventTime, Phase == 'end'), Errored = minif(EventTime, Phase == 'error') by Node, Step, Action
+| extend Outcome = case(isnotnull(Errored), 'error', isnotnull(Ended), 'succeeded', 'in progress / not observed')
+| extend Finished = coalesce(Ended, Errored)
+| extend DurationSeconds = iff(isnotnull(Started) and isnotnull(Finished), round((Finished - Started) / 1s, 0), real(null))
+| project Node, Step, Action, Started, Finished, Outcome, DurationSeconds
+| order by Node asc, Step asc

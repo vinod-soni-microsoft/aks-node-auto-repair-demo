@@ -1,0 +1,28 @@
+// =====================================================================================
+// 02 - Node auto-repair events (aks-auto-repair)
+// Purpose : Raw list of events emitted by AKS node auto-repair:
+//           NodeRebootStart/End/Error, NodeReimageStart/End/Error, NodeRedeployStart/End/Error.
+// Tables  : KubeEvents (columns: TimeGenerated, Computer, ClusterId, ClusterName, Namespace, Name, ObjectKind,
+//           KubeEventType, Reason, Message, SourceComponent, FirstSeen, LastSeen, Count)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, nodeFilter (empty = all nodes), onlyAksAutoRepair (let)
+// Note    : For node events KubeEvents.Name is the node name. SourceComponent carries event.source.component;
+//           events written through the newer events API may leave it empty, therefore the filter on
+//           'aks-auto-repair' is optional (onlyAksAutoRepair). Start/End events are Normal-type and are only
+//           collected when the agent ConfigMap setting collect_all_kube_events is enabled
+//           (monitoring/agent-config/container-azm-ms-agentconfig.yaml); Error events are Warning-type.
+//           No rows is expected until a real auto-repair has happened - the platform only repairs nodes that
+//           stay NotReady (best effort), a pod delete or cordon/drain never produces these events.
+// =====================================================================================
+let lookback = 7d;
+let nodeFilter = '';
+let onlyAksAutoRepair = false;
+KubeEvents
+| where TimeGenerated > ago(lookback)
+| where Reason in ('NodeRebootStart', 'NodeRebootEnd', 'NodeRebootError', 'NodeReimageStart', 'NodeReimageEnd', 'NodeReimageError', 'NodeRedeployStart', 'NodeRedeployEnd', 'NodeRedeployError')
+| where isempty(nodeFilter) or Name =~ nodeFilter or Computer =~ nodeFilter
+| extend IsAksAutoRepair = SourceComponent =~ 'aks-auto-repair'
+| where not(onlyAksAutoRepair) or IsAksAutoRepair
+| summarize arg_max(TimeGenerated, LastSeen, Count, Message, SourceComponent, KubeEventType, ObjectKind, IsAksAutoRepair) by Node = Name, Reason, FirstSeen
+| project EventTime = coalesce(FirstSeen, TimeGenerated), Node, Reason, KubeEventType, SourceComponent, IsAksAutoRepair, Count, LastSeen, Message
+| order by EventTime desc

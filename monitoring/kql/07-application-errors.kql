@@ -1,0 +1,33 @@
+// =====================================================================================
+// 07 - Application errors
+// Purpose : (1) Load-generator windows that contained failed requests (time, target, failed count, failure %),
+//           (2) error/critical log lines of the demo application and tools in the demo namespaces.
+// Tables  : ContainerLogV2 (PodNamespace, PodName, ContainerName, LogLevel, LogSource, LogMessage)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, namespaces (let)
+// Note    : The loadgen window logs carry totals only (no per-status-code breakdown); status codes are
+//           visible live in the dashboard (/api/metrics). LogLevel is inferred by the agent and may be UNKNOWN.
+// =====================================================================================
+let lookback = 3h;
+ContainerLogV2
+| where TimeGenerated > ago(lookback)
+| where PodNamespace == 'aks-demo-tools' and PodName startswith 'loadgen'
+| where tostring(LogMessage) has 'loadgen_window'
+| extend m = parse_json(tostring(LogMessage))
+| where tostring(m.msg) == 'loadgen_window'
+| extend Target = tostring(m.target), Total = tolong(m.total), Failed = tolong(m.failed), P95Ms = todouble(m.p95LatencyMs)
+| where Failed > 0
+| extend FailurePct = round(100.0 * Failed / Total, 2)
+| project TimeGenerated, Target, Total, Failed, FailurePct, P95Ms, PodName
+| order by TimeGenerated desc
+
+// ---- Error / critical log lines ----
+let lookback = 3h;
+let namespaces = dynamic(['aks-demo-a', 'aks-demo-b', 'aks-demo-tools']);
+ContainerLogV2
+| where TimeGenerated > ago(lookback)
+| where PodNamespace in (namespaces)
+| where LogLevel in ('ERROR', 'CRITICAL') or LogSource == 'stderr'
+| project TimeGenerated, PodNamespace, PodName, ContainerName, LogLevel, LogSource, Message = tostring(LogMessage)
+| order by TimeGenerated desc
+| take 500

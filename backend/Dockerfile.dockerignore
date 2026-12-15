@@ -1,0 +1,10 @@
+backend/.venv/
+**/__pycache__/
+**/*.pyc
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/tests/
+**/.env
+**/.env.*
+.git/
+frontend/node_modules/

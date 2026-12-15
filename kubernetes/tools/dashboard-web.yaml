@@ -1,0 +1,113 @@
+# dashboard-web: static React build served by an unprivileged nginx on 8080 (proxies /api -> dashboard-api:8000).
+# Never exposed publicly (ClusterIP). Access:  kubectl port-forward svc/dashboard-web 8080:8080 -n aks-demo-tools
+# No Kubernetes API access: the ServiceAccount token is not mounted.
+# ASSUMPTION: image is based on nginxinc/nginx-unprivileged (uid 101, listens on 8080, writes to /tmp).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dashboard-web
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/name: dashboard-web
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard-web
+  namespace: aks-demo-tools
+  labels:
+    app: dashboard-web
+    app.kubernetes.io/name: dashboard-web
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dashboard-web
+  template:
+    metadata:
+      labels:
+        app: dashboard-web
+        app.kubernetes.io/name: dashboard-web
+        app.kubernetes.io/part-of: aks-node-auto-repair-demo
+        app.kubernetes.io/component: tools
+    spec:
+      serviceAccountName: dashboard-web
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+                    app.kubernetes.io/component: tools
+      containers:
+        - name: dashboard-web
+          image: __ACR__/dashboard-web:__TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard-web
+  namespace: aks-demo-tools
+  labels:
+    app: dashboard-web
+    app.kubernetes.io/name: dashboard-web
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  type: ClusterIP
+  selector:
+    app: dashboard-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

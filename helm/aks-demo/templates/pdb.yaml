@@ -1,0 +1,19 @@
+{{- range $key, $s := .Values.scenarios }}
+{{- if and $s.enabled $s.resiliency.pdb }}
+{{- $ctx := dict "scenario" $key "root" $ }}
+---
+# Protects against VOLUNTARY disruptions only (drain/eviction, upgrades). Not against node failures.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-app
+  namespace: {{ $s.namespace }}
+  labels:
+    {{- include "aks-demo.labels" $ctx | nindent 4 }}
+spec:
+  minAvailable: {{ $.Values.settings.pdbMinAvailable }}
+  selector:
+    matchLabels:
+      {{- include "aks-demo.selectorLabels" $ctx | nindent 6 }}
+{{- end }}
+{{- end }}

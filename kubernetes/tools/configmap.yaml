@@ -1,0 +1,22 @@
+# Shared, NON-secret configuration for dashboard-api and experiment-runner.
+# EXPECTED_SUBSCRIPTION_ID is intentionally empty here: scripts/deploy-k8s.ps1 resolves it from the active
+# `az` context and patches this ConfigMap at deploy time (the experiment-runner refuses to start an
+# experiment while it is empty). Restart the pods after changing values (`kubectl rollout restart`).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-config
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: config
+data:
+  CLUSTER_SUBSCRIPTION_NAME: "ME-MngEnvMCAP198341-vinodsoni-1"
+  CLUSTER_RESOURCE_GROUP: "rg-aks-autorepair-demo"
+  CLUSTER_NAME: "aks-autorepair-demo"
+  CLUSTER_REGION: "eastus2"
+  EXPECTED_SUBSCRIPTION_ID: ""
+  # Safe defaults: the dashboard is read-only until experiments are explicitly enabled.
+  EXPERIMENTS_ENABLED: "false"
+  ENABLE_EXPERIMENTAL_KUBELET_FAULT: "false"
+  EXPERIMENT_MAX_MINUTES: "90"

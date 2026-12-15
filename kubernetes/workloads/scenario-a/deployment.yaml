@@ -1,0 +1,82 @@
+# Scenario A - the "naive" baseline: ONE replica, no PDB, no spread, default tolerations (300 s),
+# default termination handling. When the node hosting this pod fails the app is unavailable until
+# Kubernetes evicts and reschedules it (default: not-ready/unreachable toleration of 300 s) or
+# the node recovers (e.g. via AKS node auto-repair).
+# Image placeholders __ACR__ (ACR login server) and __TAG__ are substituted at deploy time (see ../../README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: aks-demo-a
+  labels:
+    app: demo-app
+    scenario: a
+    app.kubernetes.io/name: demo-app
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: sample-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo-app
+      scenario: a
+  template:
+    metadata:
+      labels:
+        app: demo-app
+        scenario: a
+        app.kubernetes.io/name: demo-app
+        app.kubernetes.io/part-of: aks-node-auto-repair-demo
+        app.kubernetes.io/component: sample-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: __ACR__/demo-app:__TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # Pods cannot read node labels via the downward API; the dashboard resolves the zone from the node.
+            - name: NODE_ZONE
+              value: ""
+            - name: APP_VERSION
+              value: "1.0.0"
+            - name: SCENARIO
+              value: "a"
+          # Basic probes only (no startup probe).
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

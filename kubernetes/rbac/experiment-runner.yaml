@@ -1,0 +1,207 @@
+# experiment-runner: a SEPARATE identity from dashboard-api, with write permissions scoped as narrowly as
+# possible. Nothing here grants access to Secrets, and there are no wildcard rules.
+#
+#   ClusterRole  : nodes get/list/watch/patch (patch = cordon/uncordon; there is no namespace to scope to)
+#   Role (aks-demo-a, aks-demo-b) : manage ONLY the sample workload + delete pods + create pods/eviction
+#                  (drain is therefore limited to the demo pods; system pods can never be evicted by the runner)
+#   Role (aks-demo-tools) : read pods/deployments (for the "no tools pod on the target node" safety check),
+#                  scale/patch ONLY the deployment named `loadgen`
+#   Role (aks-demo-chaos) : create/delete short-lived pods for the OPTIONAL experimental kubelet fault
+#                  (the namespace is the only one with a privileged Pod Security level, see namespaces.yaml)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aks-demo-experiment-runner-nodes
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aks-demo-experiment-runner-nodes
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: aks-demo-experiment-runner-nodes
+subjects:
+  - kind: ServiceAccount
+    name: experiment-runner
+    namespace: aks-demo-tools
+---
+# --- scenario A ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-a
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-a
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aks-demo-experiment-runner
+subjects:
+  - kind: ServiceAccount
+    name: experiment-runner
+    namespace: aks-demo-tools
+---
+# --- scenario B ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-b
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-b
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aks-demo-experiment-runner
+subjects:
+  - kind: ServiceAccount
+    name: experiment-runner
+    namespace: aks-demo-tools
+---
+# --- tools: read for safety checks, write ONLY to the loadgen deployment ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    resourceNames: ["loadgen"]
+    verbs: ["update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aks-demo-experiment-runner
+subjects:
+  - kind: ServiceAccount
+    name: experiment-runner
+    namespace: aks-demo-tools
+---
+# --- chaos: only used by the opt-in experimental kubelet-stop fault ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-chaos
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aks-demo-experiment-runner
+  namespace: aks-demo-chaos
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aks-demo-experiment-runner
+subjects:
+  - kind: ServiceAccount
+    name: experiment-runner
+    namespace: aks-demo-tools

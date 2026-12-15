@@ -1,0 +1,7 @@
+node_modules/
+.tmp/
+test-results/
+playwright-report/
+__pycache__/
+.pytest_cache/
+*.tsbuildinfo

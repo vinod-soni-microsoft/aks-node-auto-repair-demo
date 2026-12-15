@@ -1,0 +1,32 @@
+# Container Insights agent settings for the AKS node auto-repair demo.
+#
+# WHY: by default Container Insights collects only NON-normal Kubernetes events into KubeEvents.
+# Node lifecycle events that matter for this demo are Normal-type (NodeNotReady, NodeReady,
+# NodeRebootStart/End, NodeReimageStart/End, NodeRedeployStart/End, Scheduled, Killing ...), so they would be
+# missing from Log Analytics. Enabling collect_all_kube_events ingests them (small volume on a 3-node cluster).
+#
+# Apply once after the cluster exists (ConfigMap name and namespace are fixed by the agent):
+#   kubectl apply -f monitoring/agent-config/container-azm-ms-agentconfig.yaml
+# The agent pods (ama-logs) pick it up within a few minutes (they restart automatically on change).
+# Remove: kubectl delete configmap container-azm-ms-agentconfig -n kube-system
+#
+# Source of the setting: microsoft/Docker-Provider kubernetes/container-azm-ms-agentconfig.yaml
+# (log_collection_settings.collect_all_kube_events; default false).
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: container-azm-ms-agentconfig
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+data:
+  schema-version: v1
+  config-version: ver1
+  log-data-collection-settings: |-
+    [log_collection_settings]
+       [log_collection_settings.stdout]
+          enabled = true
+       [log_collection_settings.stderr]
+          enabled = true
+       [log_collection_settings.collect_all_kube_events]
+          enabled = true

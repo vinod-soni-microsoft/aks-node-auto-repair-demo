@@ -1,0 +1,21 @@
+{{- range $key, $s := .Values.scenarios }}
+{{- if $s.enabled }}
+{{- $ctx := dict "scenario" $key "root" $ }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: {{ $s.namespace }}
+  labels:
+    {{- include "aks-demo.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "aks-demo.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}
+{{- end }}

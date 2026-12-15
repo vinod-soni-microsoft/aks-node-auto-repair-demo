@@ -1,0 +1,31 @@
+// =====================================================================================
+// 10 - Node CPU and memory
+// Purpose : CPU and memory usage per node (absolute and % of allocatable) over time.
+// Tables  : Perf (ObjectName = 'K8SNode'; CounterName cpuUsageNanoCores, cpuAllocatableNanoCores,
+//           memoryWorkingSetBytes, memoryAllocatableBytes; CounterValue, Computer, TimeGenerated)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, bin_size, nodeFilter (let)
+// Note    : Requires the Microsoft-Perf stream in the Container Insights DCR (enabled in infra). Counter names
+//           follow the Container Insights schema; if the first query returns nothing, list what exists with
+//           the second one. A node that stops reporting simply has no rows for the NotReady period.
+// =====================================================================================
+let lookback = 3h;
+let bin_size = 5m;
+let nodeFilter = '';
+Perf
+| where TimeGenerated > ago(lookback)
+| where ObjectName == 'K8SNode'
+| where isempty(nodeFilter) or Computer =~ nodeFilter
+| where CounterName in ('cpuUsageNanoCores', 'cpuAllocatableNanoCores', 'memoryWorkingSetBytes', 'memoryAllocatableBytes')
+| summarize CpuUsed = avgif(CounterValue, CounterName == 'cpuUsageNanoCores'), CpuAlloc = avgif(CounterValue, CounterName == 'cpuAllocatableNanoCores'), MemUsed = avgif(CounterValue, CounterName == 'memoryWorkingSetBytes'), MemAlloc = avgif(CounterValue, CounterName == 'memoryAllocatableBytes') by Computer, bin(TimeGenerated, bin_size)
+| extend CpuCores = round(CpuUsed / 1e9, 3), CpuPct = round(100.0 * CpuUsed / CpuAlloc, 1), MemGiB = round(MemUsed / pow(1024, 3), 2), MemPct = round(100.0 * MemUsed / MemAlloc, 1)
+| project TimeGenerated, Computer, CpuCores, CpuPct, MemGiB, MemPct
+| order by TimeGenerated asc, Computer asc
+
+// ---- Which K8SNode counters exist? ----
+let lookback = 1h;
+Perf
+| where TimeGenerated > ago(lookback)
+| where ObjectName == 'K8SNode'
+| summarize Samples = count(), Latest = max(TimeGenerated) by CounterName
+| order by CounterName asc

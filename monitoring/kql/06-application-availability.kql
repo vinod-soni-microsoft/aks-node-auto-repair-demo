@@ -1,0 +1,37 @@
+// =====================================================================================
+// 06 - Application availability (from load generator windows)
+// Purpose : Availability = successful requests / total requests per target (a = scenario A, b = scenario B),
+//           computed from the REAL counters that the load generator logs every 10 s:
+//           {"msg":"loadgen_window","target":"a|b","total":n,"success":n,"failed":n,"p95LatencyMs":n,"avgLatencyMs":n}
+// Tables  : ContainerLogV2 (PodNamespace, PodName, LogMessage [dynamic], TimeGenerated)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, bin_size, target (let; empty = both)
+// Note    : AvailabilityPct is null (shown as "n/a") when a bin has no requests - never 100 %.
+//           Log ingestion adds ~1-5 minutes of delay; the in-cluster dashboard is the live view.
+// =====================================================================================
+let lookback = 1h;
+let bin_size = 1m;
+let target = '';
+ContainerLogV2
+| where TimeGenerated > ago(lookback)
+| where PodNamespace == 'aks-demo-tools' and PodName startswith 'loadgen'
+| where tostring(LogMessage) has 'loadgen_window'
+| extend m = parse_json(tostring(LogMessage))
+| where tostring(m.msg) == 'loadgen_window'
+| extend Target = tostring(m.target), Total = tolong(m.total), Success = tolong(m.success), Failed = tolong(m.failed), P95Ms = todouble(m.p95LatencyMs), AvgMs = todouble(m.avgLatencyMs)
+| where isempty(target) or Target == target
+| summarize Total = sum(Total), Success = sum(Success), Failed = sum(Failed), P95Ms = max(P95Ms), AvgMs = avg(AvgMs) by Target, bin(TimeGenerated, bin_size)
+| extend AvailabilityPct = iff(Total > 0, round(100.0 * Success / Total, 3), real(null))
+| project TimeGenerated, Target, Total, Success, Failed, AvailabilityPct, P95Ms, AvgMs
+| order by TimeGenerated asc, Target asc
+
+// ---- Overall availability for the whole lookback, per target ----
+let lookback = 1h;
+ContainerLogV2
+| where TimeGenerated > ago(lookback)
+| where PodNamespace == 'aks-demo-tools' and PodName startswith 'loadgen'
+| where tostring(LogMessage) has 'loadgen_window'
+| extend m = parse_json(tostring(LogMessage))
+| where tostring(m.msg) == 'loadgen_window'
+| summarize Total = sum(tolong(m.total)), Success = sum(tolong(m.success)), Failed = sum(tolong(m.failed)) by Target = tostring(m.target)
+| extend AvailabilityPct = iff(Total > 0, round(100.0 * Success / Total, 3), real(null))

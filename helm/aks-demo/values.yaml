@@ -1,0 +1,48 @@
+# Values for the OPTIONAL aks-demo chart. Defaults reproduce kubernetes/workloads/scenario-a and scenario-b.
+# Namespaces (with Pod Security Admission labels) are NOT created by the chart: apply kubernetes/namespaces.yaml first.
+
+image:
+  # __ACR__ = ACR login server (e.g. acrakshdemoxxxx.azurecr.io); override with --set image.repository=... --set image.tag=...
+  repository: __ACR__/demo-app
+  tag: __TAG__
+  pullPolicy: IfNotPresent
+
+appVersion: "1.0.0"
+
+# Settings shared by every scenario that enables the matching resiliency toggle.
+settings:
+  terminationGracePeriodSeconds: 30   # used when resiliency.preStop is true
+  preStopSleepSeconds: 5
+  drainSeconds: 3                     # app keeps serving this long after SIGTERM (env DRAIN_SECONDS)
+  pdbMinAvailable: 2
+  # Replaces the default 300 s not-ready/unreachable toleration (only when resiliency.tolerations is true).
+  tolerationSeconds: 30
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+scenarios:
+  a:
+    enabled: true
+    namespace: aks-demo-a
+    replicas: 1
+    resiliency:
+      startupProbe: false      # readiness + liveness probes are always rendered
+      topologySpread: false    # zone (ScheduleAnyway) + hostname (DoNotSchedule) constraints
+      podAntiAffinity: false   # preferred, hostname
+      pdb: false               # PodDisruptionBudget (voluntary disruptions only!)
+      preStop: false           # preStop sleep + terminationGracePeriodSeconds + app drain
+      tolerations: false       # explicit short not-ready/unreachable tolerationSeconds
+      rollingUpdate: false     # maxUnavailable 0 / maxSurge 1 (otherwise the Kubernetes default 25%/25%)
+  b:
+    enabled: true
+    namespace: aks-demo-b
+    replicas: 3
+    resiliency:
+      startupProbe: true
+      topologySpread: true
+      podAntiAffinity: true
+      pdb: true
+      preStop: true
+      tolerations: true
+      rollingUpdate: true

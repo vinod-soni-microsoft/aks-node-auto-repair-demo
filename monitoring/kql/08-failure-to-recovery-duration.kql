@@ -1,0 +1,30 @@
+// =====================================================================================
+// 08 - Infrastructure failure-to-recovery duration (NotReady -> Ready)
+// Purpose : For every observed node failure, how long the node stayed NotReady until it became Ready again.
+// Tables  : KubeNodeInventory (Computer, Status, LastTransitionTimeReady, TimeGenerated)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback (let)
+// Note    : Uses LastTransitionTimeReady (the node condition transition time reported by Kubernetes) for the
+//           exact transition instant; the inventory snapshot only tells us which side of the transition we saw.
+//           A failure without a following Ready transition is reported as 'ongoing' with the time elapsed so far.
+//           This is the NODE recovery time (whatever caused it - kubelet restart, auto-repair reboot,
+//           reimage ...). Whether AKS auto-repair acted is answered by queries 02/03, not by this one.
+// =====================================================================================
+let lookback = 7d;
+KubeNodeInventory
+| where TimeGenerated > ago(lookback)
+| extend IsReady = Status matches regex @'(^|,)Ready(,|$)'
+| project TimeGenerated, Computer, IsReady, LastTransitionTimeReady
+| sort by Computer asc, TimeGenerated asc
+| extend PrevReady = iff(prev(Computer) == Computer, prev(IsReady), bool(null))
+| where isnotnull(PrevReady) and PrevReady != IsReady
+| extend Transition = iff(IsReady, 'Ready', 'NotReady'), TransitionTime = coalesce(LastTransitionTimeReady, TimeGenerated)
+| project Computer, Transition, TransitionTime
+| sort by Computer asc, TransitionTime asc
+| extend NextComputer = next(Computer), NextTransition = next(Transition), NextTime = next(TransitionTime)
+| where Transition == 'NotReady'
+| extend Recovered = NextComputer == Computer and NextTransition == 'Ready'
+| project Node = Computer, NotReadyAt = TransitionTime, ReadyAgainAt = iff(Recovered, NextTime, datetime(null)), Status = iff(Recovered, 'recovered', 'ongoing (or not yet observed)')
+| extend DurationSeconds = round(iff(Status == 'recovered', (ReadyAgainAt - NotReadyAt) / 1s, (now() - NotReadyAt) / 1s), 0)
+| extend Duration = format_timespan(totimespan(DurationSeconds * 1s), 'd.hh:mm:ss')
+| order by NotReadyAt desc

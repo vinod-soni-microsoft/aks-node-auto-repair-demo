@@ -1,0 +1,7 @@
+# Optional layer: NetworkPolicies (default deny in aks-demo-tools + required allows, ingress allow for the demo apps).
+# Requires a network policy engine on the cluster (Azure CNI Overlay: `--network-policy cilium` or `azure`).
+#   kubectl kustomize kubernetes/optional-network-policies | kubectl apply -f -
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../network-policies

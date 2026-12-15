@@ -1,0 +1,24 @@
+// =====================================================================================
+// 00 - Data availability check
+// Purpose : Confirm that every table used by the other queries is receiving data and how fresh it is.
+//           Run this first after deployment (tables only appear once the first record is ingested).
+// Tables  : KubeNodeInventory, KubePodInventory, KubeEvents, ContainerLogV2, Perf, InsightsMetrics
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback (let)
+// Note    : `union` fails with "Failed to resolve table" if a table has never received data. In that case
+//           run the per-table lines individually. KubeEvents Normal-type events (NodeNotReady, NodeReady,
+//           NodeRebootStart/End ...) only arrive when monitoring/agent-config/container-azm-ms-agentconfig.yaml
+//           (collect_all_kube_events) is applied - see the second query.
+// =====================================================================================
+let lookback = 1h;
+union withsource = SourceTable KubeNodeInventory, KubePodInventory, KubeEvents, ContainerLogV2, Perf, InsightsMetrics
+| where TimeGenerated > ago(lookback)
+| summarize Rows = count(), Latest = max(TimeGenerated), AgeMinutes = round((now() - max(TimeGenerated)) / 1m, 1) by SourceTable
+| order by SourceTable asc
+
+// ---- KubeEvents types seen (Normal events present => collect_all_kube_events works) ----
+let lookback = 6h;
+KubeEvents
+| where TimeGenerated > ago(lookback)
+| summarize Events = count(), Reasons = make_set(Reason, 20) by KubeEventType, SourceComponent
+| order by Events desc

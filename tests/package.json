@@ -1,0 +1,16 @@
+{
+  "name": "aks-autorepair-demo-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Playwright end-to-end tests for the AKS node auto-repair demo dashboard (no Azure/cluster required)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.10.0",
+    "typescript": "~5.7.2"
+  }
+}

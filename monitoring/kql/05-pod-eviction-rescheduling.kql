@@ -1,0 +1,31 @@
+// =====================================================================================
+// 05 - Pod eviction and rescheduling
+// Purpose : (1) Kubernetes events about pod eviction / killing / scheduling in the demo namespaces,
+//           (2) pod replacement view: which pod instances (PodUid) of demo-app existed on which node and
+//           when they were first/last seen, so you can see pods being moved after a node failure.
+// Tables  : KubeEvents (ObjectKind, Namespace, Name, Reason, Message, FirstSeen, KubeEventType),
+//           KubePodInventory (Namespace, Name, PodUid, Computer, PodStatus, PodCreationTimeStamp)
+// Run in  : Azure portal > Log Analytics workspace "log-aks-autorepair-demo" > Logs
+// Params  : lookback, namespaces (let)
+// Note    : Taint-based eviction of pods from a NotReady node happens after the default 300 s toleration;
+//           Normal-type events (Scheduled, Killing ...) require collect_all_kube_events.
+// =====================================================================================
+let lookback = 6h;
+let namespaces = dynamic(['aks-demo-a', 'aks-demo-b']);
+KubeEvents
+| where TimeGenerated > ago(lookback)
+| where Namespace in (namespaces)
+| where Reason in ('Evicted', 'TaintManagerEviction', 'EvictionThresholdMet', 'Killing', 'Scheduled', 'FailedScheduling', 'FailedCreatePodSandBox', 'SuccessfulCreate', 'SuccessfulDelete', 'Preempting', 'Unhealthy')
+| summarize arg_max(TimeGenerated, Message, KubeEventType, Computer, Count) by Namespace, Pod = Name, Reason, FirstSeen
+| project EventTime = coalesce(FirstSeen, TimeGenerated), Namespace, Pod, Reason, KubeEventType, Node = Computer, Count, Message
+| order by EventTime desc
+
+// ---- Pod instances over time (new PodUid = pod was recreated/rescheduled) ----
+let lookback = 6h;
+let namespaces = dynamic(['aks-demo-a', 'aks-demo-b']);
+KubePodInventory
+| where TimeGenerated > ago(lookback)
+| where Namespace in (namespaces) and Name startswith 'demo-app'
+| summarize FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated), Nodes = make_set(Computer), arg_max(TimeGenerated, PodStatus, ContainerStatus, PodCreationTimeStamp) by Namespace, Pod = Name, PodUid
+| project Namespace, Pod, PodUid, PodCreationTimeStamp, FirstSeen, LastSeen, Nodes, LastPodStatus = PodStatus, LastContainerStatus = ContainerStatus
+| order by Namespace asc, PodCreationTimeStamp asc

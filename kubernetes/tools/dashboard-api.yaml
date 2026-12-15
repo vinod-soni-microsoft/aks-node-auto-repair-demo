@@ -1,0 +1,162 @@
+# dashboard-api: READ-ONLY backend (app.main:app, port 8000). Its ServiceAccount only has the read-only
+# ClusterRole in ../rbac/dashboard-api.yaml. Experiment/workload/traffic requests are proxied to the
+# experiment-runner with the shared runner-token (Secret created at deploy time, NOT committed - see README).
+#
+# Image: the backend image contains both apps (app.main and runner.main); the container args choose one.
+# ASSUMPTION: backend image WORKDIR is /app. emptyDir mounts provide the writable paths because the root
+# filesystem is read-only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dashboard-api
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/name: dashboard-api
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+automountServiceAccountToken: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard-api
+  namespace: aks-demo-tools
+  labels:
+    app: dashboard-api
+    app.kubernetes.io/name: dashboard-api
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dashboard-api
+  template:
+    metadata:
+      labels:
+        app: dashboard-api
+        app.kubernetes.io/name: dashboard-api
+        app.kubernetes.io/part-of: aks-node-auto-repair-demo
+        app.kubernetes.io/component: tools
+    spec:
+      serviceAccountName: dashboard-api
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+                    app.kubernetes.io/component: tools
+      initContainers:
+        # emptyDir hides the image's baked-in /app/reports; restore the labelled seed recording(s) into it.
+        - name: seed-recordings
+          image: __ACR__/backend:__TAG__
+          command: ["sh", "-c", "mkdir -p /app/reports/recordings /app/reports/events && cp -r /app/seed-recordings/. /app/reports/recordings/"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: reports
+              mountPath: /app/reports
+      containers:
+        - name: dashboard-api
+          image: __ACR__/backend:__TAG__
+          imagePullPolicy: IfNotPresent
+          args: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: demo-config
+          env:
+            - name: LOADGEN_URL
+              value: "http://loadgen.aks-demo-tools.svc.cluster.local:8080"
+            - name: RUNNER_URL
+              value: "http://experiment-runner.aks-demo-tools.svc.cluster.local:8001"
+            - name: EVENT_STORE_DIR
+              value: "/app/reports/events"
+            # optional: without the Secret the dashboard simply stays read-only (runner calls return 503).
+            - name: RUNNER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: runner-token
+                  key: token
+                  optional: true
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: reports
+              mountPath: /app/reports
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        # Event store + recordings are ephemeral in the cluster (lost on pod restart).
+        - name: reports
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard-api
+  namespace: aks-demo-tools
+  labels:
+    app: dashboard-api
+    app.kubernetes.io/name: dashboard-api
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  type: ClusterIP
+  selector:
+    app: dashboard-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

@@ -1,0 +1,8 @@
+Installed the sample workloads (OPTIONAL Helm alternative to kubernetes/workloads):
+{{- range $key, $s := .Values.scenarios }}
+{{- if $s.enabled }}
+  scenario {{ $key }}: namespace {{ $s.namespace }}, replicas {{ $s.replicas }}
+{{- end }}
+{{- end }}
+
+Remember: a PodDisruptionBudget only limits voluntary disruptions; it does not protect against node failures.

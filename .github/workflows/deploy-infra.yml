@@ -1,0 +1,43 @@
+name: Deploy infrastructure (manual, OIDC)
+
+# Federated credentials (OIDC) must be configured by the owner BEFORE this workflow can run:
+#   see docs/CI-CD-OIDC.md. Nothing here is auto-configured and no secrets are stored.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'what-if (preview only) or deploy'
+        type: choice
+        options: [what-if, deploy]
+        default: what-if
+      location:
+        type: string
+        default: eastus2
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  infra:
+    runs-on: ubuntu-latest
+    environment: demo-azure        # protect with required reviewers for approval before deploy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Guard - exact subscription and resource group
+        run: |
+          test "$(az account show --query id -o tsv)" = "${{ vars.AZURE_SUBSCRIPTION_ID }}"
+          test "${{ vars.AZ_RESOURCE_GROUP }}" = "rg-aks-autorepair-demo"
+      - name: What-if / Deploy
+        shell: pwsh
+        env:
+          AZ_LOCATION: ${{ inputs.location }}
+          AZ_SUBSCRIPTION_NAME: ${{ vars.AZURE_SUBSCRIPTION_NAME }}
+        run: |
+          if ('${{ inputs.mode }}' -eq 'deploy') { ./scripts/deploy-infra.ps1 -AutoApprove -Location $env:AZ_LOCATION }
+          else { ./scripts/preview-infra.ps1 -Location $env:AZ_LOCATION }

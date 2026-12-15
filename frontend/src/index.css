@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased font-sans;
+  }
+  html.dark body {
+    @apply bg-slate-950 text-slate-100;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-azure-500 ring-offset-2 ring-offset-white;
+  }
+  html.dark :focus-visible {
+    @apply ring-azure-300 ring-offset-slate-900;
+  }
+  :root {
+    --tt-bg: #ffffff;
+    --tt-fg: #0f172a;
+    --tt-border: #cbd5e1;
+  }
+  html.dark {
+    --tt-bg: #1e293b;
+    --tt-fg: #f1f5f9;
+    --tt-border: #475569;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-lg border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900;
+  }
+  .card-pad {
+    @apply p-4;
+  }
+  .h-section {
+    @apply text-lg font-semibold text-slate-900 dark:text-slate-50;
+  }
+  .text-muted {
+    @apply text-slate-600 dark:text-slate-400;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn border-azure-600 bg-azure-500 text-white hover:bg-azure-600 disabled:hover:bg-azure-500;
+  }
+  .btn-secondary {
+    @apply btn border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700;
+  }
+  .btn-danger {
+    @apply btn border-red-700 bg-red-600 text-white hover:bg-red-700 disabled:hover:bg-red-600;
+  }
+  .btn-warn {
+    @apply btn border-amber-700 bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:hover:bg-amber-500;
+  }
+  .input {
+    @apply rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold;
+  }
+}

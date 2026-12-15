@@ -1,0 +1,11 @@
+# Base installation: namespaces, RBAC and the tool Deployments. The sample workloads (scenario A/B)
+# are deployed separately (workloads/) so they can be created/deleted on demand:
+#   kubectl kustomize kubernetes | <substitute __ACR__/__TAG__> | kubectl apply -f -
+#   kubectl kustomize kubernetes/workloads | <substitute> | kubectl apply -f -
+# NetworkPolicies are optional: see optional-network-policies/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - rbac
+  - tools

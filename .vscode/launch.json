@@ -1,0 +1,46 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend: dashboard-api (FastAPI, simulation)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--reload", "--port", "8000"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
+      "env": { "EXPERIMENTS_ENABLED": "false", "EVENT_STORE_DIR": "${workspaceFolder}/reports/events" },
+      "justMyCode": true
+    },
+    {
+      "name": "Backend: experiment-runner (privileged, local)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["runner.main:app", "--port", "8001"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
+      "env": { "EXPERIMENTS_ENABLED": "true", "RUNNER_TOKEN": "local-dev-token" }
+    },
+    {
+      "name": "Frontend: Chrome (Vite on :5173)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend/src",
+      "preLaunchTask": "Start frontend locally"
+    },
+    {
+      "name": "Backend tests: pytest",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-x", "-q"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/backend/.venv/Scripts/python.exe"
+    }
+  ],
+  "compounds": [
+    { "name": "Full stack (backend + frontend)", "configurations": ["Backend: dashboard-api (FastAPI, simulation)", "Frontend: Chrome (Vite on :5173)"] }
+  ]
+}

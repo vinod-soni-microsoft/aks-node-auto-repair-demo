@@ -1,0 +1,138 @@
+# experiment-runner: the ONLY privileged identity (runner.main:app, port 8001, ClusterIP only).
+# Disabled unless EXPERIMENTS_ENABLED=true (ConfigMap demo-config). Every call needs header X-Runner-Token
+# equal to RUNNER_TOKEN, read from the Secret `runner-token` (key `token`) which is created at deploy time
+# by scripts - it is NOT committed. See ../README.md ("runner-token Secret").
+# Permissions: ../rbac/experiment-runner.yaml. No access to Secrets.
+#
+# ASSUMPTION: backend image WORKDIR is /app and contains a copy of kubernetes/workloads/ at
+# /app/kubernetes/workloads (used by POST /api/workloads/{a|b}/deploy).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: experiment-runner
+  namespace: aks-demo-tools
+  labels:
+    app.kubernetes.io/name: experiment-runner
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+automountServiceAccountToken: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: experiment-runner
+  namespace: aks-demo-tools
+  labels:
+    app: experiment-runner
+    app.kubernetes.io/name: experiment-runner
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: experiment-runner
+  template:
+    metadata:
+      labels:
+        app: experiment-runner
+        app.kubernetes.io/name: experiment-runner
+        app.kubernetes.io/part-of: aks-node-auto-repair-demo
+        app.kubernetes.io/component: tools
+    spec:
+      serviceAccountName: experiment-runner
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+                    app.kubernetes.io/component: tools
+      containers:
+        - name: experiment-runner
+          image: __ACR__/backend:__TAG__
+          imagePullPolicy: IfNotPresent
+          args: ["uvicorn", "runner.main:app", "--host", "0.0.0.0", "--port", "8001"]
+          ports:
+            - name: http
+              containerPort: 8001
+          envFrom:
+            - configMapRef:
+                name: demo-config
+          env:
+            - name: LOADGEN_URL
+              value: "http://loadgen.aks-demo-tools.svc.cluster.local:8080"
+            - name: WORKLOAD_MANIFEST_DIR
+              value: "/app/kubernetes/workloads"
+            - name: RUNNER_AUDIT_DIR
+              value: "/tmp/audit"
+            - name: RUNNER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: runner-token
+                  key: token
+                  optional: true
+          # TCP probes: the runner may answer 503 on HTTP endpoints while experiments are disabled.
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: experiment-runner
+  namespace: aks-demo-tools
+  labels:
+    app: experiment-runner
+    app.kubernetes.io/name: experiment-runner
+    app.kubernetes.io/part-of: aks-node-auto-repair-demo
+    app.kubernetes.io/component: tools
+spec:
+  type: ClusterIP
+  selector:
+    app: experiment-runner
+  ports:
+    - name: http
+      port: 8001
+      targetPort: http

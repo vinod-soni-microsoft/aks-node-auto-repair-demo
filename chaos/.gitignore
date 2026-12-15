@@ -1,0 +1,2 @@
+# local state of a running experiment (written by scripts/run-experiment.ps1)
+.state/
