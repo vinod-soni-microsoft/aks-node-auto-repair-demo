@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .config import Settings
-from .events import iso
+from .events import iso, parse_ts
 from .lifecycle import build_lifecycle
 from .providers import overview_for
 from .timeline import build_timeline, event_durations
@@ -51,6 +51,34 @@ def _mask(value: Any, secrets: list[str]) -> Any:
     return value
 
 
+def availability_phases(stats: dict[str, Any], durations: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Splits the REAL per-second request counters into before / during / after the observed node outage.
+
+    The boundaries are the NotReady and Ready event timestamps of the first observed NotReady->Ready period;
+    returns None when no such period was observed (nothing is invented)."""
+    period = next((d for d in durations if d["label"] == "NotReady to Ready"), None)
+    start = parse_ts(period["start"]) if period else None
+    end = parse_ts(period["end"]) if period else None
+    if not (period and start and end):
+        return None
+    targets: dict[str, Any] = {}
+    for key in ("a", "b"):
+        buckets: dict[str, dict[str, int]] = {p: {"total": 0, "success": 0, "failed": 0} for p in ("before", "during", "after")}
+        for s in (stats.get("targets", {}).get(key) or {}).get("series") or []:
+            ts = parse_ts(s["t"])
+            if ts is None:
+                continue
+            phase = "before" if ts < start else "during" if ts <= end else "after"
+            for field in ("total", "success", "failed"):
+                buckets[phase][field] += s[field]
+        targets[key] = {
+            phase: {**c, "availabilityPct": round(c["success"] / c["total"] * 100, 3) if c["total"] else None}
+            for phase, c in buckets.items()
+        }
+    return {"node": period["node"], "outageStart": period["start"], "outageEnd": period["end"],
+            "outageSeconds": period["seconds"], "targets": targets}
+
+
 def build_report_data(provider: Any, settings: Settings, customer: bool, window: int = 300,
                       recording: dict[str, Any] | None = None) -> dict[str, Any]:
     events = provider.events()
@@ -60,6 +88,7 @@ def build_report_data(provider: Any, settings: Settings, customer: bool, window:
     lifecycle = build_lifecycle(events, nodes, provider.mode, provider.simulated)
     timeline = build_timeline(events, nodes, stats, 24 * 3600, provider.mode, provider.now())
     durations = event_durations(events, provider.simulated)
+    phases = availability_phases(provider.metrics(3600), durations)
     label = provider.mode
     if provider.mode == "replay":
         label = f"replay (captured from {(recording or {}).get('capturedFrom', 'unknown')})"
@@ -98,6 +127,8 @@ def build_report_data(provider: Any, settings: Settings, customer: bool, window:
                 "events": repair_events[:100],
             }),
             section("availability", f"Availability (window {window}s, from request counters)", availability),
+            section("availability-phases", "Availability before / during / after the observed node outage (request counters)",
+                    phases or {"note": "No NotReady-to-Ready period was observed, so no before/during/after split can be computed."}),
             section("recovery", "Recovery times (computed from event timestamps only)", {
                 "durations": durations,
                 "note": "" if durations else "No recovery durations can be computed from the observed events.",
@@ -153,6 +184,16 @@ def render_md(data: dict[str, Any]) -> str:
             lines += ["| Scenario | Total | Success | Failed | Availability % | p95 ms |", "|---|---|---|---|---|---|"]
             lines += [f"| {k.upper()} | {v['total']} | {v['success']} | {v['failed']} | {_fmt(v['availabilityPct'])} | "
                       f"{_fmt(v['p95LatencyMs'])} |" for k, v in content.items()]
+        elif sid == "availability-phases":
+            if "targets" not in content:
+                lines.append(content["note"])
+            else:
+                lines += [f"Outage observed on {content['node']}: {content['outageStart']} -> {content['outageEnd']} "
+                          f"({_fmt(content['outageSeconds'])}s, NotReady to Ready).", "",
+                          "| Scenario | Phase | Total | Success | Failed | Availability % |", "|---|---|---|---|---|---|"]
+                for k, phases_by_name in content["targets"].items():
+                    lines += [f"| {k.upper()} | {name} | {v['total']} | {v['success']} | {v['failed']} | {_fmt(v['availabilityPct'])} |"
+                              for name, v in phases_by_name.items()]
         elif sid == "recovery":
             lines += [f"- {d['node']}: {d['label']} = {_fmt(d['seconds'])}s ({d['start']} -> {d['end']})"
                       for d in content["durations"]] or [content["note"]]
@@ -210,6 +251,17 @@ def render_html(data: dict[str, Any]) -> str:
                          + "".join(f"<tr><td>{k.upper()}</td><td>{v['total']}</td><td>{v['success']}</td><td>{v['failed']}</td>"
                                    f"<td>{esc(_fmt(v['availabilityPct']))}</td><td>{esc(_fmt(v['p95LatencyMs']))}</td></tr>"
                                    for k, v in content.items()) + "</table>")
+        elif sid == "availability-phases":
+            if "targets" not in content:
+                parts.append(f"<p>{esc(content['note'])}</p>")
+            else:
+                parts.append(f"<p>Outage observed on {esc(content['node'])}: {esc(content['outageStart'])} &rarr; "
+                             f"{esc(content['outageEnd'])} ({esc(_fmt(content['outageSeconds']))}s, NotReady to Ready).</p>"
+                             "<table data-testid='availability-phases'><tr><th>Scenario</th><th>Phase</th><th>Total</th><th>Success</th>"
+                             "<th>Failed</th><th>Availability %</th></tr>"
+                             + "".join(f"<tr><td>{k.upper()}</td><td>{esc(name)}</td><td>{v['total']}</td><td>{v['success']}</td>"
+                                       f"<td>{v['failed']}</td><td>{esc(_fmt(v['availabilityPct']))}</td></tr>"
+                                       for k, by_name in content["targets"].items() for name, v in by_name.items()) + "</table>")
         elif sid == "recovery":
             parts.append("<ul>" + "".join(f"<li>{esc(d['node'])}: {esc(d['label'])} = {esc(_fmt(d['seconds']))}s "
                                           f"({esc(d['start'])} &rarr; {esc(d['end'])})</li>" for d in content["durations"])

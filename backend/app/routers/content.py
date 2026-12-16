@@ -85,6 +85,6 @@ def report(body: ReportRequest, ctx: AppContext = Depends(get_ctx)) -> Response:
     else:
         provider = resolve_provider(ctx, body.mode)
     with guard(provider):
-        data = build_report_data(provider, ctx.settings, body.customer, recording=recording)
+        data = build_report_data(provider, ctx.settings, body.customer, window=3600 if recording else 300, recording=recording)
     content, media_type, filename = render(data, body.format)
     return Response(content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{filename}"'})

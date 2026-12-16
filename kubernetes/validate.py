@@ -195,8 +195,10 @@ def check_base() -> None:
         verbs = {v for rule in ro["rules"] for v in rule["verbs"]}
         check(verbs <= {"get", "list", "watch"}, f"dashboard-api ClusterRole must be read-only, has {verbs}")
     nodes_role = find(docs, "ClusterRole", "aks-demo-experiment-runner-nodes")
-    check(nodes_role is not None and all(rule["resources"] == ["nodes"] for rule in nodes_role["rules"]),
-          "runner ClusterRole must only cover nodes")
+    check(nodes_role is not None and all(
+              rule["resources"] == ["nodes"] or (rule["resources"] == ["events"] and set(rule["verbs"]) <= {"get", "list", "watch"})
+              for rule in nodes_role["rules"]),
+          "runner ClusterRole must only cover nodes (+ read-only events)")
     for b in by_kind(docs, "ClusterRoleBinding") + by_kind(docs, "RoleBinding"):
         for s in b["subjects"]:
             check(s["name"] not in ("loadgen", "dashboard-web"), f"{b['metadata']['name']}: loadgen/dashboard-web must have no bindings")

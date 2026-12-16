@@ -20,3 +20,5 @@ data:
   EXPERIMENTS_ENABLED: "false"
   ENABLE_EXPERIMENTAL_KUBELET_FAULT: "false"
   EXPERIMENT_MAX_MINUTES: "90"
+  # Needs util-linux `nsenter`; the azurelinux busybox/core images do NOT ship it (verified on the cluster).
+  CHAOS_IMAGE: "mcr.microsoft.com/mirror/docker/library/ubuntu:24.04"

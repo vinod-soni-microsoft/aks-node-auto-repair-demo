@@ -110,3 +110,51 @@ def test_timeline_window_uses_timestamps():
     durations = {d["label"]: d["seconds"] for d in event_durations(evs)}
     assert durations["reboot completed"] == 120
     assert durations["NotReady to Ready"] == 300
+
+
+def test_availability_phases_split_real_counters_around_the_observed_outage():
+    from app.report import availability_phases
+
+    def bucket(sec: int, ok: int, bad: int) -> dict:
+        return {"t": f"2026-12-16T03:50:{sec:02d}Z", "total": ok + bad, "success": ok, "failed": bad}
+
+    stats = {"targets": {
+        "a": {"series": [bucket(0, 5, 0), bucket(20, 0, 5), bucket(40, 5, 0)]},
+        "b": {"series": [bucket(0, 5, 0), bucket(20, 5, 0), bucket(40, 5, 0)]},
+    }}
+    durations = [{"label": "NotReady to Ready", "node": "n0", "start": "2026-12-16T03:50:10Z",
+                  "end": "2026-12-16T03:50:30Z", "seconds": 20}]
+    phases = availability_phases(stats, durations)
+    assert phases["targets"]["a"]["before"]["availabilityPct"] == 100.0
+    assert phases["targets"]["a"]["during"] == {"total": 5, "success": 0, "failed": 5, "availabilityPct": 0.0}
+    assert phases["targets"]["a"]["after"]["failed"] == 0
+    assert phases["targets"]["b"]["during"]["availabilityPct"] == 100.0
+    # no observed outage -> nothing is invented
+    assert availability_phases(stats, []) is None
+
+
+def test_replay_of_live_capture_derives_node_status_from_recorded_events():
+    from app.providers import ReplayProvider
+
+    node = {"name": "n0", "zone": "z1", "vmSku": "s", "status": "Ready", "kubeletVersion": "v1", "cpuPct": None, "memPct": None,
+            "podCount": 1, "appReplicas": {"a": 0, "b": 0}, "readyTransitionTime": None, "unschedulable": False,
+            "taints": [], "activeRepair": None}
+
+    def ev(i: str, reason: str, ts: str, component: str) -> dict:
+        return {"id": i, "timestamp": ts, "node": "n0", "object": "node/n0", "namespace": "", "reason": reason, "message": reason,
+                "type": "Normal", "severity": "info", "component": component, "category": "node",
+                "isAksAutoRepair": component == "aks-auto-repair", "source": "live"}
+
+    rec = {"capturedFrom": "live", "nodes": [node], "pods": [], "nodeHistory": [{"t": "2026-12-16T04:00:00Z", "nodes": [node], "pods": []}],
+           "events": [ev("1", "NodeNotReady", "2026-12-16T03:54:14Z", "node-controller"),
+                      ev("2", "NodeRebootStart", "2026-12-16T03:59:56Z", "aks-auto-repair"),
+                      ev("3", "NodeRebootEnd", "2026-12-16T04:03:09Z", "aks-auto-repair"),
+                      ev("4", "NodeReady", "2026-12-16T04:03:10Z", "kubelet")]}
+
+    def status_at(ts: str) -> str:
+        return ReplayProvider(rec, datetime.fromisoformat(ts)).nodes()[0].status
+
+    assert status_at("2026-12-16T03:50:00+00:00") == "Ready"
+    assert status_at("2026-12-16T03:55:00+00:00") == "NotReady"
+    assert status_at("2026-12-16T04:00:30+00:00") == "Repairing"
+    assert status_at("2026-12-16T04:04:00+00:00") == "Recovered"

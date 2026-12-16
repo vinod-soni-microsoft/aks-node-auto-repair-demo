@@ -58,5 +58,7 @@ plan for it to complete *after* the session; keep the recording for follow-up. S
 
 ## Fallback if live auto-repair is slower than the meeting
 
-Switch to **Replay** (a captured live run, labelled REPLAY) or **Simulation** (labelled SIMULATED). Tell the audience which one it is; the banner already does.
+Switch to **Replay** and pick the recording `live-kubelet-stop-native-auto-repair-demo-window` - a **real** capture of a live run on this environment
+(native `NodeRebootStart/End` observed; results in [LIVE-EXPERIMENT-RESULTS.md](LIVE-EXPERIMENT-RESULTS.md)). Play it at 6x (about 2.5 minutes). The
+`sample-simulation-auto-repair` recording is a labelled simulation - say so if you use it.
 Export the live report afterwards (Controls > Export report) and share the customer version (subscription details masked).

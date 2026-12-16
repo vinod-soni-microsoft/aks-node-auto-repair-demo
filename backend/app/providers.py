@@ -10,7 +10,7 @@ from typing import Any
 
 from .config import Settings
 from .event_store import EventStore
-from .events import iso, parse_ts, sort_events
+from .events import derive_repair_state, iso, parse_ts, sort_events
 from .kube_live import LiveCollector, LiveUnavailable, build_collector
 from .lifecycle import build_lifecycle
 from .metrics import (
@@ -20,7 +20,7 @@ from .metrics import (
     fetch_loadgen_stats,
     normalize_stats,
 )
-from .models import Event, Node, Overview, Pod
+from .models import ActiveRepair, Event, Node, Overview, Pod
 from .recordings import RecordingStore, ReplayEngine
 from .simulation import SIM_LABEL, SimulationEngine
 from .timeline import build_timeline
@@ -212,7 +212,26 @@ class ReplayProvider:
         }
 
     def nodes(self, events: list[Event] | None = None) -> list[Node]:
-        return [Node.model_validate({**n, "source": "replay"}) for n in self._entry().get("nodes", [])]
+        nodes = [Node.model_validate({**n, "source": "replay"}) for n in self._entry().get("nodes", [])]
+        history = self.recording.get("nodeHistory") or []
+        if self.recording.get("capturedFrom") == "live" and len(history) <= 1:
+            # A live capture stores a single node snapshot (taken at capture time). Derive each node's status at the
+            # replay cursor from the REAL recorded events instead of showing the end state for the whole replay.
+            events = events if events is not None else self.events()
+            for node in nodes:
+                transitions = [e for e in events if e.node == node.name and e.reason in ("NodeNotReady", "NodeReady")]
+                last = max(transitions, key=lambda e: e.timestamp).reason if transitions else None
+                repair, recovered = derive_repair_state(events, node.name, self.cursor)
+                node.activeRepair = ActiveRepair(**repair) if repair else None
+                if repair:
+                    node.status = "Repairing"
+                elif last == "NodeNotReady":
+                    node.status = "NotReady"
+                elif last == "NodeReady":
+                    node.status = "Recovered" if recovered else "Ready"
+                else:
+                    node.status = "Ready"
+        return nodes
 
     def pods(self, namespace: str | None = None) -> list[Pod]:
         pods = [Pod.model_validate({**p, "source": "replay"}) for p in self._entry().get("pods", [])]

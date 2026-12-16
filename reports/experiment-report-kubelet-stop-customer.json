@@ -1,0 +1,575 @@
+{
+  "title": "AKS Node Auto-Repair Demo Report",
+  "generatedAt": "2026-12-16T04:07:23Z",
+  "mode": "replay",
+  "sourceLabel": "replay (captured from live)",
+  "banner": "REPLAY of recording 'live-kubelet-stop-native-auto-repair-2026-12-16' captured from live",
+  "customerMode": true,
+  "recording": {
+    "id": "live-kubelet-stop-native-auto-repair-2026-12-16-20261216040459",
+    "name": "live-kubelet-stop-native-auto-repair-2026-12-16",
+    "capturedFrom": "live",
+    "capturedAt": "2026-12-16T04:04:59Z",
+    "description": "Real experiment: kubelet stopped on one node; native aks-auto-repair reboot observed"
+  },
+  "sections": [
+    {
+      "id": "cluster",
+      "title": "Cluster",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": {
+        "subscriptionName": "[masked]",
+        "resourceGroup": "rg-aks-autorepair-demo",
+        "clusterName": "aks-autorepair-demo",
+        "region": "eastus2",
+        "kubernetesVersion": "v1.36.6",
+        "totalNodes": 3,
+        "readyNodes": 3,
+        "notReadyNodes": 0,
+        "repairingNodes": 0,
+        "activeRepair": false,
+        "totalPods": 49,
+        "replicas": {
+          "a": {
+            "desired": 1,
+            "available": 1
+          },
+          "b": {
+            "desired": 3,
+            "available": 3
+          }
+        },
+        "availability": {
+          "a": 91.36,
+          "b": 100.0
+        },
+        "http": {
+          "successRatePct": 95.68,
+          "failureRatePct": 4.32,
+          "avgLatencyMs": 20.7,
+          "p95LatencyMs": 203.69,
+          "windowSeconds": 3600
+        },
+        "refreshedAt": "2026-12-16T04:07:23Z",
+        "mode": "replay",
+        "source": "replay",
+        "simulatedLabel": "REPLAY of recording 'live-kubelet-stop-native-auto-repair-2026-12-16' captured from live"
+      }
+    },
+    {
+      "id": "nodes",
+      "title": "Nodes",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": [
+        {
+          "name": "aks-nodepool1-30492942-vmss000000",
+          "zone": "eastus2-1",
+          "vmSku": "Standard_D2s_v7",
+          "status": "Ready",
+          "kubeletVersion": "v1.36.6",
+          "cpuPct": 13.6,
+          "memPct": 48.8,
+          "podCount": 21,
+          "appReplicas": {
+            "a": 1,
+            "b": 2
+          },
+          "readyTransitionTime": "2026-12-15T21:12:11Z",
+          "unschedulable": false,
+          "taints": [],
+          "activeRepair": null,
+          "source": "replay"
+        },
+        {
+          "name": "aks-nodepool1-30492942-vmss000001",
+          "zone": "eastus2-2",
+          "vmSku": "Standard_D2s_v7",
+          "status": "Ready",
+          "kubeletVersion": "v1.36.6",
+          "cpuPct": 6.9,
+          "memPct": 45.8,
+          "podCount": 19,
+          "appReplicas": {
+            "a": 0,
+            "b": 1
+          },
+          "readyTransitionTime": "2026-12-15T21:11:37Z",
+          "unschedulable": false,
+          "taints": [],
+          "activeRepair": null,
+          "source": "replay"
+        },
+        {
+          "name": "aks-nodepool1-30492942-vmss000002",
+          "zone": "eastus2-3",
+          "vmSku": "Standard_D2s_v7",
+          "status": "Recovered",
+          "kubeletVersion": "v1.36.6",
+          "cpuPct": 6.7,
+          "memPct": 25.3,
+          "podCount": 9,
+          "appReplicas": {
+            "a": 0,
+            "b": 0
+          },
+          "readyTransitionTime": "2026-12-16T04:03:10Z",
+          "unschedulable": false,
+          "taints": [],
+          "activeRepair": null,
+          "source": "replay"
+        }
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "title": "Auto-repair lifecycle (documented stages vs. observed events)",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": {
+        "stages": [
+          {
+            "id": "healthy",
+            "label": "Healthy",
+            "status": "observed",
+            "observedAt": null,
+            "evidence": "3 of 3 nodes report Ready"
+          },
+          {
+            "id": "unhealthy",
+            "label": "Node unhealthy (NotReady)",
+            "status": "observed",
+            "observedAt": "2026-12-16T03:54:14Z",
+            "evidence": "node-controller: Node aks-nodepool1-30492942-vmss000002 status is now: NodeNotReady"
+          },
+          {
+            "id": "detected",
+            "label": "Repair detected (aks-auto-repair event)",
+            "status": "observed",
+            "observedAt": "2026-12-16T03:59:56Z",
+            "evidence": "NodeRebootStart reported by aks-auto-repair for aks-nodepool1-30492942-vmss000002"
+          },
+          {
+            "id": "detection_period",
+            "label": "Detection period (documented: unhealthy >= 5 min)",
+            "status": "observed",
+            "observedAt": "2026-12-16T03:59:56Z",
+            "evidence": "342s between NotReady and the first repair event (documented: node must be unhealthy for at least 5 minutes first)"
+          },
+          {
+            "id": "reboot",
+            "label": "Reboot",
+            "status": "observed",
+            "observedAt": "2026-12-16T03:59:56Z",
+            "evidence": "NodeRebootStart at 2026-12-16T03:59:56Z, NodeRebootEnd at 2026-12-16T04:03:09Z (193s)"
+          },
+          {
+            "id": "reimage",
+            "label": "Reimage",
+            "status": "skipped",
+            "observedAt": null,
+            "evidence": "node recovered before this stage was needed"
+          },
+          {
+            "id": "redeploy",
+            "label": "Redeploy (Linux)",
+            "status": "skipped",
+            "observedAt": null,
+            "evidence": "node recovered before this stage was needed"
+          },
+          {
+            "id": "retry",
+            "label": "Retry of the sequence (documented: up to 3 times)",
+            "status": "skipped",
+            "observedAt": null,
+            "evidence": "node recovered before this stage was needed"
+          },
+          {
+            "id": "recovered_or_manual",
+            "label": "Recovered or manual intervention",
+            "status": "observed",
+            "observedAt": "2026-12-16T04:03:10Z",
+            "evidence": "NodeReady at 2026-12-16T04:03:10Z after repair events"
+          }
+        ],
+        "documented": true,
+        "source": "replay",
+        "simulated": false,
+        "note": "Documented behaviour (Microsoft Learn, node auto-repair): best effort, not an SLA. Unhealthy = NotReady on consecutive checks within 10 minutes; after >= 5 minutes AKS tries reboot, then reimage, then redeploy (Linux), retrying up to 3 times; the whole process can take up to about 1 hour. Stages are marked only from observed events."
+      }
+    },
+    {
+      "id": "auto-repair-events",
+      "title": "Auto-repair events",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": {
+        "count": 2,
+        "aksAutoRepairCount": 2,
+        "events": [
+          {
+            "id": "[masked]:1",
+            "timestamp": "2026-12-16T04:03:09Z",
+            "node": "aks-nodepool1-30492942-vmss000002",
+            "object": "Node/aks-nodepool1-30492942-vmss000002",
+            "namespace": "default",
+            "reason": "NodeRebootEnd",
+            "message": "Reboot action from node auto-repair has completed. Operation ID: [masked]. Learn more: aka.ms/aks/node-auto-repair",
+            "type": "Normal",
+            "severity": "info",
+            "component": "aks-auto-repair",
+            "category": "auto-repair",
+            "isAksAutoRepair": true,
+            "source": "replay"
+          },
+          {
+            "id": "[masked]:1",
+            "timestamp": "2026-12-16T03:59:56Z",
+            "node": "aks-nodepool1-30492942-vmss000002",
+            "object": "Node/aks-nodepool1-30492942-vmss000002",
+            "namespace": "default",
+            "reason": "NodeRebootStart",
+            "message": "Node remediation is initiating a reboot action due to NotReady status persisting >5 minutes. Operation ID: [masked]. Learn more: aka.ms/aks/node-auto-repair",
+            "type": "Normal",
+            "severity": "info",
+            "component": "aks-auto-repair",
+            "category": "auto-repair",
+            "isAksAutoRepair": true,
+            "source": "replay"
+          }
+        ]
+      }
+    },
+    {
+      "id": "availability",
+      "title": "Availability (window 3600s, from request counters)",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": {
+        "a": {
+          "total": 17997,
+          "success": 16442,
+          "failed": 1555,
+          "availabilityPct": 91.36,
+          "p95LatencyMs": 203.69
+        },
+        "b": {
+          "total": 17997,
+          "success": 17997,
+          "failed": 0,
+          "availabilityPct": 100.0,
+          "p95LatencyMs": 126.34
+        }
+      }
+    },
+    {
+      "id": "availability-phases",
+      "title": "Availability before / during / after the observed node outage (request counters)",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": {
+        "node": "aks-nodepool1-30492942-vmss000002",
+        "outageStart": "2026-12-16T03:54:14Z",
+        "outageEnd": "2026-12-16T04:03:10Z",
+        "outageSeconds": 536,
+        "targets": {
+          "a": {
+            "before": {
+              "total": 14770,
+              "success": 14770,
+              "failed": 0,
+              "availabilityPct": 100.0
+            },
+            "during": {
+              "total": 2685,
+              "success": 1130,
+              "failed": 1555,
+              "availabilityPct": 42.086
+            },
+            "after": {
+              "total": 542,
+              "success": 542,
+              "failed": 0,
+              "availabilityPct": 100.0
+            }
+          },
+          "b": {
+            "before": {
+              "total": 14770,
+              "success": 14770,
+              "failed": 0,
+              "availabilityPct": 100.0
+            },
+            "during": {
+              "total": 2685,
+              "success": 2685,
+              "failed": 0,
+              "availabilityPct": 100.0
+            },
+            "after": {
+              "total": 542,
+              "success": 542,
+              "failed": 0,
+              "availabilityPct": 100.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "recovery",
+      "title": "Recovery times (computed from event timestamps only)",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": {
+        "durations": [
+          {
+            "label": "reboot completed",
+            "node": "aks-nodepool1-30492942-vmss000002",
+            "start": "2026-12-16T03:59:56Z",
+            "end": "2026-12-16T04:03:09Z",
+            "seconds": 193,
+            "startEventId": "[masked]:1",
+            "endEventId": "[masked]:1"
+          },
+          {
+            "label": "NotReady to Ready",
+            "node": "aks-nodepool1-30492942-vmss000002",
+            "start": "2026-12-16T03:54:14Z",
+            "end": "2026-12-16T04:03:10Z",
+            "seconds": 536,
+            "startEventId": "[masked]:1",
+            "endEventId": "[masked]:1"
+          }
+        ],
+        "note": ""
+      }
+    },
+    {
+      "id": "timeline",
+      "title": "Timeline",
+      "source": "replay",
+      "sourceLabel": "replay (captured from live)",
+      "content": [
+        {
+          "id": "nt-aks-nodepool1-30492942-vmss000001-2026-12-15T21:11:37Z",
+          "timestamp": "2026-12-15T21:11:37Z",
+          "kind": "node_transition",
+          "label": "aks-nodepool1-30492942-vmss000001: Ready condition last transition (now Ready)",
+          "node": "aks-nodepool1-30492942-vmss000001",
+          "severity": "info",
+          "detail": null,
+          "source": "replay",
+          "t": "2026-12-15T21:11:37Z"
+        },
+        {
+          "id": "nt-aks-nodepool1-30492942-vmss000000-2026-12-15T21:12:11Z",
+          "timestamp": "2026-12-15T21:12:11Z",
+          "kind": "node_transition",
+          "label": "aks-nodepool1-30492942-vmss000000: Ready condition last transition (now Ready)",
+          "node": "aks-nodepool1-30492942-vmss000000",
+          "severity": "info",
+          "detail": null,
+          "source": "replay",
+          "t": "2026-12-15T21:12:11Z"
+        },
+        {
+          "id": "dip-a-2026-12-16T03:54:14Z",
+          "timestamp": "2026-12-16T03:54:14Z",
+          "kind": "availability_dip",
+          "label": "Scenario A: availability dip",
+          "node": null,
+          "severity": "warning",
+          "detail": "1555 of 1560 requests failed over ~312s (from request counters)",
+          "source": "replay",
+          "t": "2026-12-16T03:54:14Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:14Z",
+          "kind": "node_transition",
+          "label": "NodeNotReady",
+          "node": "aks-nodepool1-30492942-vmss000002",
+          "severity": "error",
+          "detail": "node-controller: Node aks-nodepool1-30492942-vmss000002 status is now: NodeNotReady",
+          "source": "replay",
+          "t": "2026-12-16T03:54:14Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:14Z",
+          "kind": "node_transition",
+          "label": "NodeNotReady",
+          "node": null,
+          "severity": "error",
+          "detail": "node-controller: Node is not ready",
+          "source": "replay",
+          "t": "2026-12-16T03:54:14Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:44Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod kube-system/coredns-7d77df4df6-8f4tr",
+          "source": "replay",
+          "t": "2026-12-16T03:54:44Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:44Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod kube-system/metrics-server-7d4795ffb5-qhwtl",
+          "source": "replay",
+          "t": "2026-12-16T03:54:44Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:44Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod kube-system/metrics-server-7d4795ffb5-m9chr",
+          "source": "replay",
+          "t": "2026-12-16T03:54:44Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:44Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod aks-demo-b/demo-app-6bbc7b4f56-w4bht",
+          "source": "replay",
+          "t": "2026-12-16T03:54:44Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:54:44Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod kube-system/konnectivity-agent-74c8676f-ttbf7",
+          "source": "replay",
+          "t": "2026-12-16T03:54:44Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:59:14Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod aks-demo-a/demo-app-676944f46-9rz9g",
+          "source": "replay",
+          "t": "2026-12-16T03:59:14Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:59:14Z",
+          "kind": "event",
+          "label": "TaintManagerEviction",
+          "node": null,
+          "severity": "info",
+          "detail": "taint-eviction-controller: Marking for deletion Pod kube-system/ama-logs-rs-55fbc8c55b-bf8gt",
+          "source": "replay",
+          "t": "2026-12-16T03:59:14Z"
+        },
+        {
+          "id": "rec-a-2026-12-16T03:59:26Z",
+          "timestamp": "2026-12-16T03:59:26Z",
+          "kind": "recovery",
+          "label": "Scenario A: requests succeeding again",
+          "node": null,
+          "severity": "info",
+          "detail": "first one-second bucket without failures after the dip",
+          "source": "replay",
+          "t": "2026-12-16T03:59:26Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T03:59:56Z",
+          "kind": "repair",
+          "label": "NodeRebootStart",
+          "node": "aks-nodepool1-30492942-vmss000002",
+          "severity": "info",
+          "detail": "aks-auto-repair: Node remediation is initiating a reboot action due to NotReady status persisting >5 minutes. Operation ID: [masked]. Learn more: aka.ms/aks/node-auto-repair",
+          "source": "replay",
+          "t": "2026-12-16T03:59:56Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T04:03:09Z",
+          "kind": "repair",
+          "label": "NodeRebootEnd",
+          "node": "aks-nodepool1-30492942-vmss000002",
+          "severity": "info",
+          "detail": "aks-auto-repair: Reboot action from node auto-repair has completed. Operation ID: [masked]. Learn more: aka.ms/aks/node-auto-repair",
+          "source": "replay",
+          "t": "2026-12-16T04:03:09Z"
+        },
+        {
+          "id": "ev-[masked]:1",
+          "timestamp": "2026-12-16T04:03:10Z",
+          "kind": "node_transition",
+          "label": "NodeReady",
+          "node": "aks-nodepool1-30492942-vmss000002",
+          "severity": "info",
+          "detail": "kubelet: Node aks-nodepool1-30492942-vmss000002 status is now: NodeReady",
+          "source": "replay",
+          "t": "2026-12-16T04:03:10Z"
+        },
+        {
+          "id": "nt-aks-nodepool1-30492942-vmss000002-2026-12-16T04:03:10Z",
+          "timestamp": "2026-12-16T04:03:10Z",
+          "kind": "node_transition",
+          "label": "aks-nodepool1-30492942-vmss000002: Ready condition last transition (now Recovered)",
+          "node": "aks-nodepool1-30492942-vmss000002",
+          "severity": "info",
+          "detail": null,
+          "source": "replay",
+          "t": "2026-12-16T04:03:10Z"
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "title": "Node auto-repair in AKS (Microsoft Learn)",
+      "url": "https://learn.microsoft.com/azure/aks/node-auto-repair"
+    },
+    {
+      "title": "AKS best practices: scheduler, resource quotas and pod disruption budgets (Microsoft Learn)",
+      "url": "https://learn.microsoft.com/azure/aks/operator-best-practices-scheduler"
+    },
+    {
+      "title": "Azure Chaos Studio fault library (Microsoft Learn)",
+      "url": "https://learn.microsoft.com/azure/chaos-studio/chaos-studio-fault-library"
+    },
+    {
+      "title": "Kubernetes: Specifying a Disruption Budget",
+      "url": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/"
+    },
+    {
+      "title": "Kubernetes: Pod Topology Spread Constraints",
+      "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/"
+    }
+  ],
+  "limitations": [
+    "AKS node auto-repair is best effort and not an SLA; timings in this report are observations, not guarantees.",
+    "Availability is successful requests / total requests from the load generator counters in the selected window; it is n/a when no requests were made.",
+    "Recovery durations are computed only from timestamps of events that were observed; missing events mean no value.",
+    "Simulation data is educational and compressed in time; it is not evidence of real AKS behaviour.",
+    "Pod deletion, cordon/drain and VM shutdown do not prove native auto-repair; only events from the 'aks-auto-repair' component do.",
+    "Repair actions can be skipped by AKS (for example nodes with the shutdown taint or never registered)."
+  ]
+}

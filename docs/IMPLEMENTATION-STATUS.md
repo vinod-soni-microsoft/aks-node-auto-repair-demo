@@ -20,10 +20,10 @@ Legend: [x] done, [~] in progress, [ ] pending, [!] blocked / needs approval
 - [x] 14. Images built and published to ACR (backend, dashboard-web, demo-app, loadgen v1/v2)
 - [x] 15. Applications deployed to AKS
 - [x] 16. Cluster and application health verified (scripts/validate-deployment.ps1 passes)
-- [~] 17. Live functional checks: live overview, traffic, report export, KQL against live tables done; live experiments pending approval
-- [!] 18. Approval for live disruptive experiment (REQUIRED from user) - NOT GIVEN YET
-- [ ] 19. Capture actual telemetry and results of a failure experiment (baseline live report captured in reports/)
-- [~] 20. Documentation and customer guides written; live results/screenshots pending
+- [x] 17. Live functional checks: live overview, traffic, report export, KQL against live tables, live experiments (pod/drain not run; kubelet-stop run)
+- [x] 18. Approval for live disruptive experiment - GIVEN 2026-12-15 (kubelet-stop on one node)
+- [x] 19. Captured actual telemetry and results: native `aks-auto-repair` reboot observed - see docs/LIVE-EXPERIMENT-RESULTS.md
+- [~] 20. Documentation and customer guides written; real results documented; pod-failure/cordon-drain live runs and a rehearsed customer session still pending
 
 ## Deployment log and issues fixed during deployment (2026-12-15)
 
@@ -37,6 +37,9 @@ Legend: [x] done, [~] in progress, [ ] pending, [!] blocked / needs approval
 | No `loadgen_window` log lines | alerts/KQL depended on them; loadgen never emitted them | added `window_logger` (+ test), image `loadgen:v2` |
 | KubeEvents had only Warning events | Container Insights agent config applied after agent start | restarted `ama-logs-rs` |
 | KQL collector failed | `az.cmd` truncates arguments at newlines; files hold several queries | collector splits queries and joins lines |
+| First kubelet-stop attempt had no effect | `azurelinux/busybox` image has no `nsenter`; runner role could not list events (403) | image -> `mcr.microsoft.com/mirror/docker/library/ubuntu:24.04`; read-only `events` added to the runner ClusterRole; rollback had worked |
+| Report availability hid the outage | used only the last 300 s window | added before/during/after availability section computed from real counters; timeline de-duplicated |
+| Replay of a live capture showed the end state | live captures store one node snapshot | replay derives node status over time from recorded events |
 
 Live cluster: 3 x Standard_D2s_v7 Ready in zones 1/2/3, Kubernetes v1.36.6.
 

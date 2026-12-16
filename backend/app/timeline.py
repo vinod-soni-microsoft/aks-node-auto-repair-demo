@@ -80,7 +80,10 @@ def build_timeline(
                 node=node.name, severity="info" if node.status in ("Ready", "Recovered") else "error", source=source,  # type: ignore[arg-type]
             ))
     kept = [m for m in markers if (parse_ts(m.timestamp) or now) >= cutoff]
-    return sorted(kept, key=lambda m: (m.timestamp, m.id))
+    unique: dict[tuple[str, str, str, str | None, str | None], TimelineMarker] = {}
+    for m in kept:  # the node controller emits one NodeNotReady event per pod on the node; keep one per distinct marker
+        unique.setdefault((m.timestamp, m.kind, m.label, m.node, m.detail), m)
+    return sorted(unique.values(), key=lambda m: (m.timestamp, m.id))
 
 
 def event_durations(events: list[Event], simulated: bool = False) -> list[dict[str, Any]]:

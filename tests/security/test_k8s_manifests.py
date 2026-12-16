@@ -124,8 +124,9 @@ def test_experiment_runner_roles_never_touch_secrets_or_use_wildcards(docs):
 def test_experiment_runner_scope_is_narrow(docs):
     granted = rules_for_sa(docs, "experiment-runner")
     cluster = [rule for scope, _, rule in granted if scope == "cluster"]
-    assert cluster and all(rule["resources"] == ["nodes"] for rule in cluster), "only nodes may be cluster-scoped"
-    assert {v for rule in cluster for v in rule["verbs"]} == {"get", "list", "watch", "patch"}
+    assert cluster and all(rule["resources"] in (["nodes"], ["events"]) for rule in cluster), "only nodes (+ read-only events) may be cluster-scoped"
+    assert all(set(rule["verbs"]) <= {"get", "list", "watch"} for rule in cluster if rule["resources"] == ["events"])
+    assert {v for rule in cluster if rule["resources"] == ["nodes"] for v in rule["verbs"]} == {"get", "list", "watch", "patch"}
     scopes = {scope for scope, _, _ in granted if scope != "cluster"}
     assert scopes == DEMO_NAMESPACES, scopes  # nothing in kube-system or any other namespace
     for scope, _, rule in granted:

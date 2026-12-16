@@ -30,7 +30,7 @@ class RunnerSettings:
     max_minutes_override: int | None = None
     preflight_ttl_seconds: int = 300
     enable_kubelet_fault: bool = False
-    chaos_image: str = "mcr.microsoft.com/azurelinux/busybox:1.36"
+    chaos_image: str = "mcr.microsoft.com/mirror/docker/library/ubuntu:24.04"
     audit_dir: Path = REPO_ROOT / "reports" / "audit"
     kubelet_autorestore_minutes: int = 45
     kubelet_countdown_seconds: float = 15
@@ -67,7 +67,7 @@ def get_runner_settings() -> RunnerSettings:
         max_minutes_override=int(override) if override.isdigit() and int(override) > 0 else None,
         preflight_ttl_seconds=int(os.getenv("PREFLIGHT_TTL_SECONDS", "300")),
         enable_kubelet_fault=_bool("ENABLE_EXPERIMENTAL_KUBELET_FAULT"),
-        chaos_image=os.getenv("CHAOS_IMAGE", "mcr.microsoft.com/azurelinux/busybox:1.36"),
+        chaos_image=os.getenv("CHAOS_IMAGE", "mcr.microsoft.com/mirror/docker/library/ubuntu:24.04"),
         audit_dir=Path(os.getenv("RUNNER_AUDIT_DIR", str(REPO_ROOT / "reports" / "audit"))),
         kubelet_autorestore_minutes=int(os.getenv("KUBELET_FAULT_AUTORESTORE_MINUTES", "45")),
         kubelet_countdown_seconds=float(os.getenv("KUBELET_FAULT_COUNTDOWN_SECONDS", "15")),
