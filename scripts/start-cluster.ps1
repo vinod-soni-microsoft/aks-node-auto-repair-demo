@@ -16,4 +16,11 @@ Write-Step 'Waiting for nodes to be Ready'
 & kubectl wait --for=condition=Ready nodes --all --timeout=600s
 if ($LASTEXITCODE -ne 0) { Stop-Demo 'Nodes did not become Ready in time.' $script:ExitCodes.Kube }
 Write-Ok 'Cluster is running and all nodes are Ready.'
+
+# Node instances are re-created on start, so the tools-node label is lost and the tool pods (nodeSelector) would stay Pending.
+if (@(& kubectl get nodes -l aks-demo/role=tools -o name).Count -eq 0) {
+    $first = (& kubectl get nodes -o name | Sort-Object | Select-Object -First 1)
+    & kubectl label $first aks-demo/role=tools --overwrite | Out-Null
+    Write-Ok "Re-labelled tools node: $first"
+}
 exit 0

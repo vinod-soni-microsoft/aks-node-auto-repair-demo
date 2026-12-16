@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, downloadReport } from "../api/client";
 import { useApp } from "../AppContext";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -126,6 +126,7 @@ export function Controls() {
   const [scenario, setScenario] = useState<LiveScenario>("pod_failure");
   const [target, setTarget] = useState("");
   const [recordings, setRecordings] = useState<Recording[]>([]);
+  const [recordingsError, setRecordingsError] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState("");
   const [speed, setSpeed] = useState(1);
   const [format, setFormat] = useState<"html" | "json" | "md">("html");
@@ -148,11 +149,25 @@ export function Controls() {
       .recordings()
       .then((r) => {
         setRecordings(r);
-        setRecordingId((id) => id || r[0]?.id || "");
+        setRecordingsError(null);
+        // prefer the real live capture over the simulated seed
+        setRecordingId((id) => id || (r.find((x) => x.capturedFrom === "live") ?? r[0])?.id || "");
       })
-      .catch(() => setRecordings([]));
+      .catch((e: unknown) => {
+        setRecordings([]);
+        setRecordingsError(e instanceof Error ? e.message : String(e));
+      });
   }, []);
-  useEffect(loadRecordings, [loadRecordings]);
+  const recordingsCount = useRef(0);
+  recordingsCount.current = recordings.length;
+  useEffect(() => {
+    loadRecordings();
+    // keep retrying while the list is empty (e.g. the port-forward dropped or the API was restarting)
+    const t = setInterval(() => {
+      if (recordingsCount.current === 0) loadRecordings();
+    }, 5000);
+    return () => clearInterval(t);
+  }, [loadRecordings]);
 
   useEffect(() => {
     if (!isLive || liveDisabled) {
@@ -463,6 +478,14 @@ export function Controls() {
               </select>
             </div>
           </div>
+          {recordingsError && (
+            <p className="mt-2 text-xs text-red-600" role="alert" data-testid="replay-error">
+              Could not load recordings: {recordingsError}. Retrying every 5 s.{" "}
+              <button type="button" className="underline" onClick={loadRecordings} data-testid="replay-refresh">
+                Refresh now
+              </button>
+            </p>
+          )}
           {selectedRec?.description && <p className="mt-2 text-xs text-muted">{selectedRec.description}</p>}
           {selectedRec?.capturedAt && <p className="text-xs text-muted">Captured {formatDateTime(selectedRec.capturedAt)}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
