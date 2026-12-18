@@ -46,6 +46,13 @@ reports/*.tmp
 logs/
 *.log
 
+# Customer-specific material (never commit)
+docs/transcript.txt
+docs/AKS.xlsx
+docs/table_query-*.csv
+docs/*.xlsx
+docs/customer/
+
 # OS / editor
 .DS_Store
 Thumbs.db
